@@ -113,9 +113,9 @@ function CocoonHero({
   return (
     <section
       id="home"
-      className="relative min-h-[560px] w-full overflow-hidden bg-[#faf8f5] lg:flex lg:min-h-[620px] lg:items-center"
+      className="relative min-h-[540px] w-full overflow-hidden bg-[#faf8f5] lg:flex lg:min-h-[600px] lg:items-center"
     >
-      {/* Desktop full-width hero image (wide landscape with negative space on left, subject on right) */}
+      {/* Desktop full-width hero image (wide landscape with negative space on left, white roses/baby/bunny on right) */}
       {heroCocoonImage && (
         <img
           src={heroCocoonImage}
@@ -125,11 +125,11 @@ function CocoonHero({
         />
       )}
 
-      {/* Smooth left-to-right gradient overlay keeping left text crisp and right subject unwashed */}
-      <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-[#faf8f5] via-[#faf8f5]/92 via-42% to-transparent lg:block" />
+      {/* Narrow left-side gradient overlay keeping left text crisp while white roses, baby, and bunny stay unobstructed */}
+      <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-[#faf8f5] via-[#faf8f5]/90 via-38% to-transparent lg:block" />
 
       <div className="relative z-10 mx-auto w-full max-w-7xl px-6 pt-12 pb-6 sm:pt-16 lg:py-20">
-        <div className="max-w-xl lg:max-w-[52%]">
+        <div className="max-w-xl lg:max-w-[46%]">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/60 bg-white px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#3f5246] shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-[#3f5246]" />
             COCOON BY THE CRAFTERS

@@ -1,3 +1,5 @@
+import heroCocoonAsset from "../assets/cocoon/hero-cocoon.webp";
+
 export type CocoonCategory =
   | "Maternity"
   | "Newborn"
@@ -51,11 +53,7 @@ const CATEGORIES: { prefix: string; category: CocoonCategory }[] = [
   { prefix: "birthday-", category: "Birthday" },
 ];
 
-const heroEntry = sortedEntries.find(([path]) =>
-  getFileName(path).toLowerCase().startsWith("hero-cocoon"),
-);
-
-export const heroCocoonImage: string = heroEntry ? resolveUrl(heroEntry[1]) : "";
+export const heroCocoonImage: string = heroCocoonAsset;
 
 export const cocoonByCategory: Record<CocoonCategory, CocoonGalleryItem[]> = {
   Maternity: [],
