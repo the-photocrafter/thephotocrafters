@@ -12,4 +12,14 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    optimizeDeps: {
+      include: [
+        "@tanstack/react-router",
+        "@tanstack/react-store",
+        "use-sync-external-store/shim",
+        "use-sync-external-store/shim/with-selector",
+      ],
+    },
+  },
 });
