@@ -82,7 +82,8 @@ function useCounters<K extends string>(keys: readonly K[]) {
 
 /* ---------- Nav ---------- */
 export const NAV = [
-  { to: "/", label: "Home" },
+  { to: "/", label: "Weddings" },
+  { to: "/cocoon", label: "Cocoon" },
   { to: "/packages", label: "Packages" },
   { to: "/packages", hash: "builder", label: "Custom Quote" },
   { to: "/gallery", label: "Gallery" },
@@ -91,40 +92,118 @@ export const NAV = [
   { to: "/", hash: "contact", label: "Contact" },
 ];
 
-export function Header() {
+const COCOON_NAV = [
+  { to: "/", label: "Weddings" },
+  { to: "/cocoon", label: "Cocoon" },
+  { to: "/cocoon", hash: "packages", label: "Packages" },
+  { to: "/cocoon", hash: "builder", label: "Custom Quote" },
+  { to: "/cocoon", hash: "gallery", label: "Gallery" },
+  { to: "/cocoon", hash: "films", label: "Films" },
+  { to: "/cocoon", hash: "reviews", label: "Reviews" },
+  { to: "/cocoon", hash: "contact", label: "Contact" },
+];
+
+export function Header({ variant = "weddings" }: { variant?: "weddings" | "cocoon" }) {
+  const isCocoon = variant === "cocoon";
+  const navItems = isCocoon ? COCOON_NAV : NAV;
+
   return (
-    <header className="glass sticky top-0 z-50">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-        <Link to="/" className="flex items-center gap-3">
-          <img 
-            src={logoAsset} 
-            alt="The Photocrafters Logo" 
-            className="h-10 w-10 object-contain" 
+    <header
+      className={`glass sticky top-0 z-50 ${
+        isCocoon ? "border-b border-[#3f5246]/10 bg-[#faf8f5]/85" : ""
+      }`}
+    >
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-6 py-4">
+        <Link to={isCocoon ? "/cocoon" : "/"} className="flex shrink-0 items-center gap-3">
+          <img
+            src={logoAsset}
+            alt="The Photocrafters Logo"
+            className="h-10 w-10 object-contain"
             decoding="async"
           />
-          <span className="font-display text-lg font-semibold tracking-wide text-[color:var(--olive)]">
-            the photocrafters
+          <span
+            className={`font-display text-lg font-semibold tracking-wide ${
+              isCocoon ? "text-[#3f5246]" : "text-[color:var(--olive)]"
+            }`}
+          >
+            {isCocoon ? "cocoon by the crafters" : "the photocrafters"}
           </span>
         </Link>
-        <nav className="hidden items-center gap-7 lg:flex">
-          {NAV.map((n) => (
-            <Link
-              key={n.label}
-              to={n.to}
-              hash={n.hash}
-              className="text-sm font-medium text-foreground/70 transition-colors hover:text-[color:var(--olive)]"
+
+        <nav className="hidden items-center gap-6 lg:flex">
+          {navItems.map((n) => {
+            const isPrimaryBrand =
+              (n.label === "Weddings" && !isCocoon) ||
+              (n.label === "Cocoon" && isCocoon);
+            return (
+              <Link
+                key={n.label}
+                to={n.to}
+                hash={n.hash}
+                className={`text-sm font-medium transition-colors ${
+                  isPrimaryBrand
+                    ? isCocoon
+                      ? "rounded-full bg-[#3f5246]/10 px-3 py-1 font-semibold text-[#3f5246]"
+                      : "rounded-full bg-[color:var(--olive-tint)] px-3 py-1 font-semibold text-[color:var(--olive)]"
+                    : isCocoon
+                      ? "text-[#2c3530]/75 hover:text-[#3f5246]"
+                      : "text-foreground/70 hover:text-[color:var(--olive)]"
+                }`}
+              >
+                {n.label}
+              </Link>
+            );
+          })}
+          {isCocoon && (
+            <a
+              href="https://www.instagram.com/thecocoo.n/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Cocoon Instagram @thecocoo.n"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#c5b49b]/50 bg-[#faf8f5] px-3.5 py-1.5 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef]"
             >
-              {n.label}
-            </Link>
-          ))}
+              <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5">
+                <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.8" />
+                <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
+                <circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" />
+              </svg>
+              <span>@thecocoo.n</span>
+            </a>
+          )}
         </nav>
-        <Link
-          to="/packages"
-          hash="builder"
-          className="rounded-2xl bg-[color:var(--olive)] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-transform hover:scale-[1.02] lg:hidden"
-        >
-          Quote
-        </Link>
+
+        <div className="flex items-center gap-2 lg:hidden">
+          {isCocoon && (
+            <a
+              href="https://www.instagram.com/thecocoo.n/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Cocoon Instagram @thecocoo.n"
+              className="grid h-9 w-9 place-items-center rounded-xl border border-[#3f5246]/20 bg-white text-[#3f5246]"
+            >
+              <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+                <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.8" />
+                <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
+                <circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" />
+              </svg>
+            </a>
+          )}
+          <Link
+            to={isCocoon ? "/" : "/cocoon"}
+            className="rounded-xl border border-[#3f5246]/25 bg-white px-3 py-2 text-xs font-semibold text-[#3f5246]"
+          >
+            {isCocoon ? "Weddings" : "Cocoon"}
+          </Link>
+          <Link
+            to={isCocoon ? "/cocoon" : "/packages"}
+            hash="builder"
+            className={`rounded-2xl px-4 py-2 text-xs font-semibold text-white shadow-sm transition-transform hover:scale-[1.02] sm:px-5 sm:py-2.5 sm:text-sm ${
+              isCocoon ? "bg-[#3f5246]" : "bg-[color:var(--olive)]"
+            }`}
+          >
+            Quote
+          </Link>
+        </div>
       </div>
     </header>
   );
@@ -1669,23 +1748,42 @@ const REVIEWS = [
   }
 ];
 
-export function Reviews() {
+export function Reviews({ variant = "weddings" }: { variant?: "weddings" | "cocoon" }) {
   const stream = [...REVIEWS, ...REVIEWS];
+  const isCocoon = variant === "cocoon";
   return (
     <section id="reviews" className="overflow-hidden py-24 sm:py-32">
       <div className="mx-auto max-w-2xl px-6 text-center">
-        <span className="text-xs font-medium uppercase tracking-[0.22em] text-[color:var(--olive)]">
-          Loved by couples
+        <span
+          className={`text-xs font-medium uppercase tracking-[0.22em] ${
+            isCocoon ? "text-[#5f7367]" : "text-[color:var(--olive)]"
+          }`}
+        >
+          {isCocoon ? "Loved by families" : "Loved by couples"}
         </span>
-        <h2 className="mt-4 font-display text-4xl font-semibold sm:text-5xl">
+        <h2
+          className={`mt-4 font-display text-4xl font-semibold sm:text-5xl ${
+            isCocoon ? "text-[#2c3530]" : ""
+          }`}
+        >
           Reviewed on Google
         </h2>
-        <p className="mt-4 text-foreground/60">Tap any card to read all reviews.</p>
+        <p className={`mt-4 ${isCocoon ? "text-[#2c3530]/65" : "text-foreground/60"}`}>
+          Tap any card to read all reviews.
+        </p>
       </div>
       <div className="mt-14 block">
         <div className="group relative">
-          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-24 bg-gradient-to-r from-background to-transparent" />
-          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-24 bg-gradient-to-l from-background to-transparent" />
+          <div
+            className={`pointer-events-none absolute inset-y-0 left-0 z-10 w-24 bg-gradient-to-r to-transparent ${
+              isCocoon ? "from-[#faf8f5]" : "from-background"
+            }`}
+          />
+          <div
+            className={`pointer-events-none absolute inset-y-0 right-0 z-10 w-24 bg-gradient-to-l to-transparent ${
+              isCocoon ? "from-[#faf8f5]" : "from-background"
+            }`}
+          />
           <div className="flex w-max animate-marquee gap-5 group-hover:[animation-play-state:paused]">
             {stream.map((r, i) => (
               <a
@@ -1693,20 +1791,42 @@ export function Reviews() {
                 href="https://www.google.com/search?sca_esv=641454aca0393425&hl=en-IN&sxsrf=APpeQnvSdgLEuL-KA75xl4NQmK7NPJAgAw:1784228635286&kgmid=/g/11wbjsq3xn&q=The+Photocrafters+weddings+%26+Events&shem=epsd1,ltae,rimspwouoe&shndl=30&source=sh/x/loc/act/m1/3&kgs=70ce021c9d4deefa&utm_source=epsd1,ltae,rimspwouoe,sh/x/loc/act/m1/3#mpd=~11439739493251826943/customers/reviews&lrd=0x3b08839be9ec0819:0x1308efa187c4a0c7,1"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-[340px] shrink-0 rounded-3xl border border-[color:var(--olive)]/12 bg-white p-6 shadow-sm cursor-pointer block hover:shadow-md transition-shadow text-left no-underline"
+                className={`block w-[340px] shrink-0 cursor-pointer rounded-3xl border bg-white p-6 text-left no-underline shadow-sm transition-shadow hover:shadow-md ${
+                  isCocoon ? "border-[#3f5246]/12" : "border-[color:var(--olive)]/12"
+                }`}
               >
                 <div className="flex items-center gap-3">
-                  <div className="grid h-10 w-10 place-items-center rounded-full bg-[color:var(--olive-tint)] font-display text-sm font-semibold text-[color:var(--olive)]">
+                  <div
+                    className={`grid h-10 w-10 place-items-center rounded-full font-display text-sm font-semibold ${
+                      isCocoon
+                        ? "bg-[#eef2ef] text-[#3f5246]"
+                        : "bg-[color:var(--olive-tint)] text-[color:var(--olive)]"
+                    }`}
+                  >
                     {r.name[0].toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-foreground">{r.name}</div>
+                    <div
+                      className={`truncate text-sm font-semibold ${
+                        isCocoon ? "text-[#2c3530]" : "text-foreground"
+                      }`}
+                    >
+                      {r.name}
+                    </div>
                     <div className="flex gap-0.5 text-[#f4b400]" aria-label="5 stars">
-                      {"★★★★★".split("").map((s, k) => <span key={k}>{s}</span>)}
+                      {"★★★★★".split("").map((s, k) => (
+                        <span key={k}>{s}</span>
+                      ))}
                     </div>
                   </div>
                 </div>
-                <p className="mt-4 text-sm leading-relaxed text-foreground/70">"{r.text}"</p>
+                <p
+                  className={`mt-4 text-sm leading-relaxed ${
+                    isCocoon ? "text-[#2c3530]/75" : "text-foreground/70"
+                  }`}
+                >
+                  &quot;{r.text}&quot;
+                </p>
               </a>
             ))}
           </div>
@@ -1770,57 +1890,109 @@ export function OtherServices() {
 }
 
 /* ---------- Footer / Contact ---------- */
-export function Footer() {
+export function Footer({ variant = "weddings" }: { variant?: "weddings" | "cocoon" }) {
+  const isCocoon = variant === "cocoon";
+
   return (
-    <footer id="contact" className="border-t border-[color:var(--olive)]/10 bg-white">
+    <footer
+      id="contact"
+      className={`border-t ${
+        isCocoon
+          ? "border-[#3f5246]/12 bg-[#faf8f5]"
+          : "border-[color:var(--olive)]/10 bg-white"
+      }`}
+    >
       <div className="mx-auto max-w-6xl px-6 py-20">
         <div className="grid gap-14 lg:grid-cols-2">
           <div>
             <div className="flex items-center gap-3">
-              <img 
-                src={logoAsset} 
-                alt="The Photocrafters Logo" 
-                className="h-12 w-12 object-contain" 
+              <img
+                src={logoAsset}
+                alt="The Photocrafters Logo"
+                className="h-12 w-12 object-contain"
                 loading="lazy"
                 decoding="async"
               />
-              <span className="font-display text-2xl font-semibold text-[color:var(--olive)]">
-                the photocrafters
+              <span
+                className={`font-display text-2xl font-semibold ${
+                  isCocoon ? "text-[#3f5246]" : "text-[color:var(--olive)]"
+                }`}
+              >
+                {isCocoon ? "cocoon by the crafters" : "the photocrafters"}
               </span>
             </div>
-            <p className="mt-5 max-w-md text-sm leading-relaxed text-foreground/60">
-              Weddings & events across Kerala, Chennai, Bangalore, Hyderabad and Mumbai. Let's create
-              something you'll treasure forever.
+            <p
+              className={`mt-5 max-w-md text-sm leading-relaxed ${
+                isCocoon ? "text-[#2c3530]/65" : "text-foreground/60"
+              }`}
+            >
+              {isCocoon
+                ? "Maternity, Newborn, Baptism, Holy Communion & Birthday stories across Kerala, Chennai, Bangalore, Hyderabad and Mumbai."
+                : "Weddings & events across Kerala, Chennai, Bangalore, Hyderabad and Mumbai. Let's create something you'll treasure forever."}
             </p>
           </div>
           <div className="grid gap-3">
+            {isCocoon && (
+              <ContactLink
+                href="https://www.instagram.com/thecocoo.n/"
+                title="Cocoon Instagram"
+                handle="@thecocoo.n"
+                isCocoon
+                icon={
+                  <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+                    <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.8" />
+                    <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
+                    <circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" />
+                  </svg>
+                }
+              />
+            )}
             <ContactLink
               href="https://www.instagram.com/the.photocrafters?utm_source=ig_web_button_share_sheet&igsh=ZDNlZDc0MzIxNw=="
-              title="Instagram"
+              title={isCocoon ? "Weddings Instagram" : "Instagram"}
               handle="@the.photocrafters"
+              isCocoon={isCocoon}
               icon={
-                <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5"><rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.8"/><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.8"/><circle cx="17.5" cy="6.5" r="1.2" fill="currentColor"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+                  <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.8" />
+                  <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
+                  <circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" />
+                </svg>
               }
             />
             <ContactLink
               href="https://wa.me/message/MMC5NYNZJ6FQN1"
               title="WhatsApp"
               handle="Chat with us instantly"
+              isCocoon={isCocoon}
               icon={
-                <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5"><path d="M4 20l1.6-4.2A8 8 0 1 1 8.2 18.4L4 20z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M9 10c.5 2 2 3.5 4 4l1.2-1.2 2.3 1.1c-.3 1.5-1.8 2.4-3.5 2.1-2.8-.5-5.3-3-5.8-5.8-.3-1.7.6-3.2 2.1-3.5l1.1 2.3L9 10z" fill="currentColor"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+                  <path d="M4 20l1.6-4.2A8 8 0 1 1 8.2 18.4L4 20z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+                  <path d="M9 10c.5 2 2 3.5 4 4l1.2-1.2 2.3 1.1c-.3 1.5-1.8 2.4-3.5 2.1-2.8-.5-5.3-3-5.8-5.8-.3-1.7.6-3.2 2.1-3.5l1.1 2.3L9 10z" fill="currentColor" />
+                </svg>
               }
             />
             <ContactLink
               href="mailto:philipjameskarikkathra@gmail.com"
               title="Email"
               handle="philipjameskarikkathra@gmail.com"
+              isCocoon={isCocoon}
               icon={
-                <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5"><rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" strokeWidth="1.8"/><path d="M3.5 6.5l8.5 6 8.5-6" stroke="currentColor" strokeWidth="1.8"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+                  <rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" strokeWidth="1.8" />
+                  <path d="M3.5 6.5l8.5 6 8.5-6" stroke="currentColor" strokeWidth="1.8" />
+                </svg>
               }
             />
           </div>
         </div>
-        <div className="mt-16 flex flex-col items-center justify-between gap-3 border-t border-[color:var(--olive)]/10 pt-8 text-xs text-foreground/50 sm:flex-row">
+        <div
+          className={`mt-16 flex flex-col items-center justify-between gap-3 border-t pt-8 text-xs sm:flex-row ${
+            isCocoon
+              ? "border-[#3f5246]/10 text-[#2c3530]/55"
+              : "border-[color:var(--olive)]/10 text-foreground/50"
+          }`}
+        >
           <div>© {new Date().getFullYear()} The Photocrafters. All rights reserved.</div>
           <div>Crafted with care in South India.</div>
         </div>
@@ -1830,24 +2002,86 @@ export function Footer() {
 }
 
 function ContactLink({
-  href, title, handle, icon,
-}: { href: string; title: string; handle: string; icon: React.ReactNode }) {
+  href,
+  title,
+  handle,
+  icon,
+  isCocoon = false,
+}: {
+  href: string;
+  title: string;
+  handle: string;
+  icon: React.ReactNode;
+  isCocoon?: boolean;
+}) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="group flex items-center gap-4 rounded-2xl border border-[color:var(--olive)]/12 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-[color:var(--olive)]/40 hover:shadow-md"
+      className={`group flex items-center gap-4 rounded-2xl border bg-white p-4 transition-all hover:-translate-y-0.5 hover:shadow-md ${
+        isCocoon
+          ? "border-[#3f5246]/12 hover:border-[#3f5246]/40"
+          : "border-[color:var(--olive)]/12 hover:border-[color:var(--olive)]/40"
+      }`}
     >
-      <div className="grid h-11 w-11 place-items-center rounded-xl bg-[color:var(--olive-tint)] text-[color:var(--olive)]">
+      <div
+        className={`grid h-11 w-11 place-items-center rounded-xl ${
+          isCocoon
+            ? "bg-[#eef2ef] text-[#3f5246]"
+            : "bg-[color:var(--olive-tint)] text-[color:var(--olive)]"
+        }`}
+      >
         {icon}
       </div>
       <div className="min-w-0">
-        <div className="text-sm font-semibold">{title}</div>
-        <div className="truncate text-xs text-foreground/55">{handle}</div>
+        <div className={`text-sm font-semibold ${isCocoon ? "text-[#2c3530]" : ""}`}>
+          {title}
+        </div>
+        <div
+          className={`truncate text-xs ${
+            isCocoon ? "text-[#2c3530]/60" : "text-foreground/55"
+          }`}
+        >
+          {handle}
+        </div>
       </div>
-      <div className="ml-auto text-[color:var(--olive)] opacity-0 transition-opacity group-hover:opacity-100">→</div>
+      <div
+        className={`ml-auto opacity-0 transition-opacity group-hover:opacity-100 ${
+          isCocoon ? "text-[#3f5246]" : "text-[color:var(--olive)]"
+        }`}
+      >
+        →
+      </div>
     </a>
+  );
+}
+
+export function CocoonSwitcherBanner() {
+  return (
+    <section className="mx-auto max-w-7xl px-6 -mt-8 pb-4">
+      <Link
+        to="/cocoon"
+        className="group flex flex-col items-start justify-between gap-4 rounded-3xl border border-[#c5b49b]/45 bg-[#faf8f5] px-7 py-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#3f5246]/35 hover:shadow-md sm:flex-row sm:items-center"
+      >
+        <div className="flex items-center gap-3.5">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#eef2ef] text-sm font-semibold text-[#3f5246]">
+            ✦
+          </span>
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#5f7367]">
+              Family &amp; Milestone Division
+            </div>
+            <div className="mt-0.5 font-display text-sm font-semibold text-[#2c3530] sm:text-base">
+              Cocoon by The Crafters — Maternity, Newborn, Baptism, Holy Communion &amp; Birthday Packages →
+            </div>
+          </div>
+        </div>
+        <span className="shrink-0 rounded-full bg-[#3f5246] px-4 py-2 text-xs font-semibold text-white transition-transform group-hover:scale-[1.03]">
+          Explore Cocoon
+        </span>
+      </Link>
+    </section>
   );
 }
 
@@ -1858,6 +2092,7 @@ function Landing() {
       <Header />
       <main>
         <Hero />
+        <CocoonSwitcherBanner />
         <Packages />
         <Builder />
         <Gallery />

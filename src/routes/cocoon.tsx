@@ -1,0 +1,721 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { Header, Reviews, Footer } from "./index";
+import {
+  heroCocoonImage,
+  cocoonByCategory,
+  cocoonInterleavedGallery,
+  type CocoonCategory,
+} from "@/data/cocoonAssets";
+import {
+  COCOON_PACKAGE_TABS,
+  COCOON_HIGHLIGHT_VIDEOS,
+  COCOON_FAQS,
+  type PackageTabId,
+} from "@/data/cocoonPackages";
+import { HighlightVideos } from "@/components/HighlightVideos";
+import { CocoonBuilder } from "@/components/CocoonBuilder";
+
+const cocoonSchema = {
+  "@context": "https://schema.org",
+  "@type": "ProfessionalService",
+  name: "Cocoon by The Crafters",
+  description:
+    "Maternity, Newborn, Baptism, Holy Communion, and Birthday photography and cinematic films across Kerala and South India.",
+  image: "https://thephotocrafters.in/logo.png",
+  "@id": "https://thephotocrafters.in/cocoon#service",
+  url: "https://thephotocrafters.in/cocoon",
+  telephone: "+916282075839",
+  priceRange: "₹₹",
+  address: {
+    "@type": "PostalAddress",
+    addressLocality: "Kochi",
+    addressRegion: "Kerala",
+    addressCountry: "IN",
+  },
+  sameAs: [
+    "https://www.instagram.com/thecocoo.n/",
+    "https://www.instagram.com/the.photocrafters",
+    "https://www.youtube.com/@the.photocrafter",
+  ],
+};
+
+export const Route = createFileRoute("/cocoon")({
+  head: () => ({
+    meta: [
+      {
+        title:
+          "Cocoon by The Crafters | Maternity, Newborn, Baptism, Communion & Birthday Photography",
+      },
+      {
+        name: "description",
+        content:
+          "Cocoon by The Crafters specializes in Maternity, Newborn, Baptism, Holy Communion, and Birthday photography, films, and heirloom albums across Kerala and South India.",
+      },
+      {
+        property: "og:title",
+        content:
+          "Cocoon by The Crafters | Maternity, Newborn, Baptism, Communion & Birthday Photography",
+      },
+      {
+        property: "og:description",
+        content:
+          "Thoughtfully crafted Maternity, Newborn, Baptism, Holy Communion, and Birthday photography packages, custom milestone quote builder, and highlight films.",
+      },
+      { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://thephotocrafters.in/cocoon" },
+      { property: "og:image", content: "https://thephotocrafters.in/logo.png" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+    links: [{ rel: "canonical", href: "https://thephotocrafters.in/cocoon" }],
+    scripts: [
+      {
+        type: "application/ld+json",
+        children: JSON.stringify(cocoonSchema),
+      },
+    ],
+  }),
+  component: CocoonPage,
+});
+
+/* ---------- Hero ---------- */
+function CocoonHero({
+  onJumpToCategory,
+}: {
+  onJumpToCategory: (tab: PackageTabId) => void;
+}) {
+  return (
+    <section id="home" className="relative overflow-hidden">
+      <div className="pointer-events-none absolute -top-40 -right-40 h-[520px] w-[520px] rounded-full bg-[#eef2ef] blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-40 -left-40 h-[420px] w-[420px] rounded-full bg-[#c5b49b]/20 blur-3xl" />
+
+      <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-6 pt-16 pb-24 lg:grid-cols-12 lg:pt-24 lg:pb-28">
+        <div className="lg:col-span-7">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/55 bg-white px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#3f5246]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#3f5246]" />
+            COCOON BY THE CRAFTERS
+          </span>
+
+          <h1 className="mt-6 font-display text-4xl leading-[1.08] font-semibold text-[#2c3530] sm:text-5xl lg:text-6xl">
+            Maternity, Newborn, Baptism, Holy Communion &amp; Birthday
+          </h1>
+
+          <p className="mt-6 max-w-xl text-base leading-relaxed text-[#2c3530]/75 sm:text-lg">
+            Serene, heartfelt storytelling for every chapter of your growing family — from the quiet
+            glow of motherhood to your child&apos;s first steps and sacred celebrations.
+          </p>
+
+          <p className="mt-3 max-w-xl text-sm text-[#5f7367]">
+            Crafted by The Photocrafters across Kerala, Chennai, Bangalore, Hyderabad, and Mumbai.
+          </p>
+
+          {/* 6 Quick-Jump Pills */}
+          <div className="mt-8">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f7367]">
+              Jump to milestone packages
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2.5">
+              {COCOON_PACKAGE_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onJumpToCategory(tab.id)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3f5246]/20 bg-white px-4 py-2 text-xs font-semibold text-[#2c3530] shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#3f5246] hover:bg-[#eef2ef] hover:text-[#3f5246]"
+                >
+                  <span>{tab.label}</span>
+                  {tab.badge && (
+                    <span className="rounded-full bg-[#c5b49b]/30 px-2 py-0.5 text-[10px] font-semibold text-[#2c3530]">
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-9 flex flex-wrap gap-4">
+            <a
+              href="#builder"
+              className="rounded-2xl bg-[#3f5246] px-7 py-4 text-sm font-semibold text-white shadow-lg shadow-[#3f5246]/20 transition-transform hover:scale-[1.02]"
+            >
+              Build Your Custom Package →
+            </a>
+            <a
+              href="#packages"
+              className="rounded-2xl border border-[#3f5246]/25 bg-white px-7 py-4 text-sm font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef]"
+            >
+              View Milestone Packages
+            </a>
+          </div>
+        </div>
+
+        <div className="relative lg:col-span-5">
+          <div className="relative overflow-hidden rounded-[2rem] border border-[#c5b49b]/40 bg-[#eef2ef] p-2 shadow-xl shadow-[#3f5246]/10">
+            {heroCocoonImage && (
+              <img
+                src={heroCocoonImage}
+                alt="Newborn baby wrapped in olive knit blanket — Cocoon by The Crafters"
+                className="aspect-[4/3] w-full rounded-[1.6rem] object-cover lg:aspect-[4/5]"
+                decoding="async"
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Tabbed Standard Packages ---------- */
+function CocoonPackages({
+  activeTab,
+  onTabChange,
+}: {
+  activeTab: PackageTabId;
+  onTabChange: (tab: PackageTabId) => void;
+}) {
+  const current =
+    COCOON_PACKAGE_TABS.find((t) => t.id === activeTab) ??
+    COCOON_PACKAGE_TABS[0];
+  const gridColsClass =
+    current.packages.length === 4
+      ? "md:grid-cols-2 xl:grid-cols-4"
+      : "md:grid-cols-3";
+
+  return (
+    <section id="packages" className="mx-auto max-w-7xl px-6 py-24 sm:py-32">
+      <div className="mx-auto max-w-2xl text-center">
+        <span className="text-xs font-medium uppercase tracking-[0.22em] text-[#5f7367]">
+          Curated collections
+        </span>
+        <h2 className="mt-4 font-display text-4xl font-semibold text-[#2c3530] sm:text-5xl">
+          Milestone photography packages
+        </h2>
+        <p className="mt-4 text-[#2c3530]/70">
+          Select a milestone below to explore transparent collections, or design your own multi-milestone bundle.
+        </p>
+      </div>
+
+      {/* 6 Clean Pill Tabs */}
+      <div className="mt-12 flex flex-wrap justify-center gap-2.5">
+        {COCOON_PACKAGE_TABS.map((tab) => {
+          const isActive = tab.id === activeTab;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onTabChange(tab.id)}
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-all ${
+                isActive
+                  ? "bg-[#3f5246] text-white shadow-md shadow-[#3f5246]/20"
+                  : "border border-[#3f5246]/18 bg-white text-[#2c3530]/80 hover:border-[#3f5246]/45 hover:bg-[#eef2ef]/60"
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tab.badge && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
+                    isActive
+                      ? "bg-[#c5b49b] text-[#2c3530]"
+                      : "bg-[#c5b49b]/35 text-[#2c3530]"
+                  }`}
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <p className="mt-5 text-center text-sm text-[#5f7367]">{current.subtitle}</p>
+
+      <div className={`mt-10 grid gap-6 ${gridColsClass}`}>
+        {current.packages.map((pkg) => (
+          <article
+            key={`${current.id}-${pkg.name}`}
+            className={`relative flex flex-col rounded-3xl border p-7 transition-all hover:-translate-y-1 hover:shadow-xl ${
+              pkg.featured
+                ? "border-[#3f5246] bg-[#3f5246] text-white shadow-lg shadow-[#3f5246]/20"
+                : "border-[#3f5246]/12 bg-white text-[#2c3530]"
+            }`}
+          >
+            {pkg.badge && (
+              <span
+                className={`absolute -top-3 right-6 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-widest ${
+                  pkg.featured
+                    ? "bg-[#c5b49b] text-[#2c3530]"
+                    : "border border-[#c5b49b]/60 bg-[#faf8f5] text-[#3f5246]"
+                }`}
+              >
+                {pkg.badge}
+              </span>
+            )}
+
+            <h3
+              className={`font-display text-xl font-semibold ${
+                pkg.featured ? "text-white" : "text-[#2c3530]"
+              }`}
+            >
+              {pkg.name}
+            </h3>
+
+            <div className="mt-5">
+              <div
+                className={`font-display text-3xl font-semibold ${
+                  pkg.featured ? "text-white" : "text-[#3f5246]"
+                }`}
+              >
+                {pkg.price}
+              </div>
+            </div>
+
+            <div
+              className={`my-6 h-px w-full ${
+                pkg.featured ? "bg-white/20" : "bg-[#3f5246]/10"
+              }`}
+            />
+
+            <div className="mb-6">
+              <PackageBlock
+                label="Coverage"
+                items={pkg.coverage}
+                inverted={pkg.featured}
+              />
+              <PackageBlock
+                label="Deliverables"
+                items={pkg.deliverables}
+                inverted={pkg.featured}
+              />
+              <PackageBlock
+                label="Complimentary"
+                items={pkg.complimentary}
+                inverted={pkg.featured}
+              />
+
+              {pkg.footerNote && (
+                <p
+                  className={`mt-5 rounded-2xl px-3.5 py-2.5 text-[11px] leading-relaxed ${
+                    pkg.featured
+                      ? "bg-white/10 text-white/85"
+                      : "bg-[#faf8f5] text-[#5f7367]"
+                  }`}
+                >
+                  {pkg.footerNote}
+                </p>
+              )}
+            </div>
+
+            <a
+              href={`https://wa.me/916282075839?text=${encodeURIComponent(
+                `Hello Cocoon by The Crafters! I am interested in the ${current.label} — ${pkg.name} package priced at ${pkg.price}. Can we discuss availability and details?`,
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`mt-auto w-full rounded-2xl px-5 py-3 text-center text-sm font-semibold transition-colors ${
+                pkg.featured
+                  ? "bg-white text-[#3f5246] hover:bg-[#faf8f5]"
+                  : "border border-[#3f5246]/25 bg-[#faf8f5] text-[#3f5246] hover:bg-[#eef2ef]"
+              }`}
+            >
+              Enquire →
+            </a>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function PackageBlock({
+  label,
+  items,
+  inverted,
+}: {
+  label: string;
+  items: string[];
+  inverted?: boolean;
+}) {
+  return (
+    <div className="mt-4">
+      <div
+        className={`text-[10px] font-semibold uppercase tracking-[0.18em] ${
+          inverted ? "text-white/65" : "text-[#5f7367]"
+        }`}
+      >
+        {label}
+      </div>
+      <ul className="mt-2 space-y-1.5">
+        {items.map((item) => (
+          <li
+            key={item}
+            className={`flex gap-2 text-xs leading-relaxed ${
+              inverted ? "text-white/90" : "text-[#2c3530]/80"
+            }`}
+          >
+            <span className={inverted ? "text-[#c5b49b]" : "text-[#3f5246]"}>
+              ◆
+            </span>
+            <span>{item}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ---------- Mixed Filterable Gallery (47 Photos) ---------- */
+type GalleryFilter = "All" | CocoonCategory;
+
+const GALLERY_FILTERS: GalleryFilter[] = [
+  "All",
+  "Maternity",
+  "Newborn",
+  "Baptism",
+  "Holy Communion",
+  "Birthday",
+];
+
+function CocoonGallery() {
+  const [filter, setFilter] = useState<GalleryFilter>("All");
+  const [currentIndex, setCurrentIndex] = useState<number | null>(null);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const galleryRef = useRef<HTMLElement>(null);
+  const [numCols, setNumCols] = useState(2);
+
+  const displayedImages =
+    filter === "All" ? cocoonInterleavedGallery : cocoonByCategory[filter];
+
+  const handleFilterChange = (next: GalleryFilter) => {
+    setFilter(next);
+    setCurrentIndex(null);
+  };
+
+  const handleNext = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setCurrentIndex((prev) =>
+      prev !== null ? (prev + 1) % displayedImages.length : null,
+    );
+  };
+
+  const handlePrev = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setCurrentIndex((prev) =>
+      prev !== null
+        ? (prev - 1 + displayedImages.length) % displayedImages.length
+        : null,
+    );
+  };
+
+  const handleViewLess = () => {
+    setIsExpanded(false);
+    galleryRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    const updateCols = () => {
+      if (window.innerWidth >= 1024) {
+        setNumCols(4);
+      } else if (window.innerWidth >= 768) {
+        setNumCols(3);
+      } else {
+        setNumCols(2);
+      }
+    };
+    updateCols();
+    window.addEventListener("resize", updateCols);
+    return () => window.removeEventListener("resize", updateCols);
+  }, []);
+
+  useEffect(() => {
+    if (currentIndex === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCurrentIndex(null);
+      } else if (e.key === "ArrowRight") {
+        setCurrentIndex((prev) =>
+          prev !== null ? (prev + 1) % displayedImages.length : null,
+        );
+      } else if (e.key === "ArrowLeft") {
+        setCurrentIndex((prev) =>
+          prev !== null
+            ? (prev - 1 + displayedImages.length) % displayedImages.length
+            : null,
+        );
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [currentIndex, displayedImages.length]);
+
+  const columns: ((typeof displayedImages)[number] & {
+    originalIndex: number;
+  })[][] = Array.from({ length: numCols }, () => []);
+
+  displayedImages.forEach((item, i) => {
+    columns[i % numCols].push({ ...item, originalIndex: i });
+  });
+
+  const shouldCollapse = !isExpanded && displayedImages.length > 6;
+
+  return (
+    <section
+      ref={galleryRef}
+      id="gallery"
+      className="mx-auto max-w-7xl px-6 py-24 sm:py-32"
+    >
+      <div className="mx-auto max-w-2xl text-center">
+        <span className="text-xs font-medium uppercase tracking-[0.22em] text-[#5f7367]">
+          Selected work
+        </span>
+        <h2 className="mt-4 font-display text-4xl font-semibold text-[#2c3530] sm:text-5xl">
+          Little milestones, treasured forever.
+        </h2>
+      </div>
+
+      {/* Category Filter Pills */}
+      <div className="mt-10 flex flex-wrap justify-center gap-2">
+        {GALLERY_FILTERS.map((cat) => {
+          const isActive = cat === filter;
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => handleFilterChange(cat)}
+              className={`cursor-pointer rounded-full px-4 py-2 text-xs font-semibold transition-all sm:text-sm ${
+                isActive
+                  ? "bg-[#3f5246] text-white shadow-sm"
+                  : "border border-[#3f5246]/18 bg-white text-[#2c3530]/75 hover:border-[#3f5246]/45 hover:bg-[#eef2ef]/60"
+              }`}
+            >
+              {cat}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Wrapper ensures overflow-hidden when collapsed and flush bottom-0 fade */}
+      <div
+        className={`mt-12 ${
+          shouldCollapse
+            ? "relative max-h-[800px] overflow-hidden sm:max-h-[1000px]"
+            : "relative h-auto overflow-hidden"
+        }`}
+      >
+        <div className="grid grid-cols-2 items-start gap-5 md:grid-cols-3 lg:grid-cols-4">
+          {columns.map((col, colIdx) => (
+            <div key={colIdx} className="flex flex-col gap-5">
+              {col.map(({ id, img, alt, aspect, originalIndex }) => (
+                <button
+                  key={`${filter}-${id}`}
+                  type="button"
+                  onClick={() => setCurrentIndex(originalIndex)}
+                  className={`block w-full cursor-pointer overflow-hidden rounded-3xl bg-[#eef2ef] transition-transform hover:scale-[1.01] ${aspect}`}
+                  aria-label={alt}
+                >
+                  <img
+                    src={img}
+                    alt={alt}
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+
+        {shouldCollapse && (
+          <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-10 flex h-80 flex-col items-center justify-end bg-gradient-to-t from-[#faf8f5] from-20% via-[#faf8f5]/85 to-transparent pb-12 backdrop-blur-2xl [-webkit-mask-image:linear-gradient(to_bottom,transparent_0%,black_45%)] [mask-image:linear-gradient(to_bottom,transparent_0%,black_45%)]">
+            <button
+              type="button"
+              onClick={() => setIsExpanded(true)}
+              className="cursor-pointer rounded-full bg-[#3f5246] px-8 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#3f5246]/20 transition-transform hover:scale-105 active:scale-95"
+            >
+              View More Gallery
+            </button>
+          </div>
+        )}
+
+        {isExpanded && displayedImages.length > 6 && (
+          <div className="mt-8 flex justify-center pb-4">
+            <button
+              type="button"
+              onClick={handleViewLess}
+              className="cursor-pointer rounded-full bg-[#3f5246] px-8 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#3f5246]/20 transition-transform hover:scale-105 active:scale-95"
+            >
+              View Less ↑
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Lightbox */}
+      {currentIndex !== null && displayedImages[currentIndex] && (
+        <div
+          onClick={() => setCurrentIndex(null)}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-6 backdrop-blur-sm"
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setCurrentIndex(null);
+            }}
+            className="absolute top-4 right-4 z-[110] flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/10 text-white shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-white/20 active:scale-95 md:top-6 md:right-6 md:h-12 md:w-12"
+            aria-label="Close lightbox"
+          >
+            <span className="text-xl">✕</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrev}
+            className="absolute left-4 z-[110] flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/10 text-white shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-white/20 active:scale-95 md:left-6 md:h-14 md:w-14"
+            aria-label="Previous photo"
+          >
+            <svg
+              className="h-6 w-6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex max-h-[85vh] w-full max-w-4xl items-center justify-center"
+          >
+            <img
+              src={displayedImages[currentIndex].img}
+              alt={displayedImages[currentIndex].alt}
+              className="max-h-[85vh] w-full select-none rounded-3xl object-contain shadow-2xl"
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleNext}
+            className="absolute right-4 z-[110] flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/10 text-white shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-white/20 active:scale-95 md:right-6 md:h-14 md:w-14"
+            aria-label="Next photo"
+          >
+            <svg
+              className="h-6 w-6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ---------- Milestone FAQs ---------- */
+function MilestoneFaqs() {
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
+
+  return (
+    <section id="faqs" className="bg-[#eef2ef]/55 py-24 sm:py-32">
+      <div className="mx-auto max-w-4xl px-6">
+        <div className="mx-auto max-w-2xl text-center">
+          <span className="text-xs font-medium uppercase tracking-[0.22em] text-[#5f7367]">
+            Helpful details
+          </span>
+          <h2 className="mt-4 font-display text-4xl font-semibold text-[#2c3530] sm:text-5xl">
+            Milestone session FAQs
+          </h2>
+          <p className="mt-4 text-[#2c3530]/70">
+            Everything parents ask before booking Maternity, Newborn, Baptism, Communion, and Birthday sessions.
+          </p>
+        </div>
+
+        <div className="mt-12 space-y-3">
+          {COCOON_FAQS.map((faq, idx) => {
+            const isOpen = openIndex === idx;
+            return (
+              <div
+                key={faq.question}
+                className="overflow-hidden rounded-3xl border border-[#3f5246]/12 bg-white transition-shadow hover:shadow-sm"
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpenIndex(isOpen ? null : idx)}
+                  aria-expanded={isOpen}
+                  className="flex w-full cursor-pointer items-center justify-between gap-4 px-6 py-5 text-left"
+                >
+                  <span className="font-display text-base font-semibold text-[#2c3530] sm:text-lg">
+                    {faq.question}
+                  </span>
+                  <ChevronDown
+                    className={`h-5 w-5 shrink-0 text-[#3f5246] transition-transform duration-200 ${
+                      isOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="border-t border-[#3f5246]/8 px-6 pt-4 pb-6 text-sm leading-relaxed text-[#2c3530]/75">
+                    {faq.answer}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Page ---------- */
+function CocoonPage() {
+  const [activePackageTab, setActivePackageTab] =
+    useState<PackageTabId>("Maternity");
+
+  const handleJumpToCategory = (tab: PackageTabId) => {
+    setActivePackageTab(tab);
+    const el = document.getElementById("packages");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+  return (
+    <div
+      className="min-h-screen bg-[#faf8f5] text-[#2c3530]"
+      style={
+        {
+          "--olive": "#3f5246",
+          "--olive-soft": "#5f7367",
+          "--olive-tint": "#eef2ef",
+        } as React.CSSProperties
+      }
+    >
+      <Header variant="cocoon" />
+      <main>
+        <CocoonHero onJumpToCategory={handleJumpToCategory} />
+        <CocoonPackages
+          activeTab={activePackageTab}
+          onTabChange={setActivePackageTab}
+        />
+        <CocoonBuilder />
+        <CocoonGallery />
+        <HighlightVideos videos={COCOON_HIGHLIGHT_VIDEOS} />
+        <Reviews variant="cocoon" />
+        <MilestoneFaqs />
+      </main>
+      <Footer variant="cocoon" />
+    </div>
+  );
+}
