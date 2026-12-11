@@ -78,9 +78,20 @@ export const Route = createFileRoute("/cocoon")({
           "Thoughtfully crafted Maternity, Newborn, Baptism, Holy Communion, and Birthday photography packages, custom milestone quote builder, and highlight films.",
       },
       { property: "og:type", content: "website" },
-      { property: "og:url", content: "https://thephotocrafters.in/cocoon" },
-      { property: "og:image", content: "https://thephotocrafters.in/logo.png" },
+      { property: "og:url", content: "https://www.photocrafters.in/cocoon" },
+      { property: "og:image", content: "https://www.photocrafters.in/og-cocoon.jpg" },
+      {
+        property: "og:image:secure_url",
+        content: "https://www.photocrafters.in/og-cocoon.jpg",
+      },
+      { property: "og:image:type", content: "image/jpeg" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
       { name: "twitter:card", content: "summary_large_image" },
+      {
+        name: "twitter:image",
+        content: "https://www.photocrafters.in/og-cocoon.jpg",
+      },
     ],
     links: [{ rel: "canonical", href: "https://thephotocrafters.in/cocoon" }],
     scripts: [
@@ -102,23 +113,23 @@ function CocoonHero({
   return (
     <section
       id="home"
-      className="relative w-full overflow-hidden bg-[#faf8f5] lg:flex lg:min-h-[640px] lg:items-center"
+      className="relative min-h-[560px] w-full overflow-hidden bg-[#faf8f5] lg:flex lg:min-h-[620px] lg:items-center"
     >
-      {/* Desktop right-anchored portrait container (prevents full-width 16:9 zoom) */}
+      {/* Desktop full-width hero image (wide landscape with negative space on left, subject on right) */}
       {heroCocoonImage && (
-        <div className="pointer-events-none hidden lg:block lg:absolute lg:top-0 lg:right-0 lg:h-full lg:w-[52%] xl:w-[48%]">
-          <img
-            src={heroCocoonImage}
-            alt="Newborn baby wrapped in olive knit blanket — Cocoon by The Crafters"
-            className="h-full w-full object-cover object-[58%_center] opacity-100"
-            decoding="async"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#faf8f5] via-[#faf8f5]/70 via-25% to-transparent" />
-        </div>
+        <img
+          src={heroCocoonImage}
+          alt="Newborn baby wrapped in olive knit blanket with white roses and bunny — Cocoon by The Crafters"
+          className="pointer-events-none hidden lg:block lg:absolute lg:inset-0 lg:h-full lg:w-full lg:object-cover lg:object-right"
+          decoding="async"
+        />
       )}
 
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-6 pt-12 pb-6 sm:pt-16 lg:py-24">
-        <div className="max-w-xl lg:max-w-[54%] xl:max-w-[56%]">
+      {/* Smooth left-to-right gradient overlay keeping left text crisp and right subject unwashed */}
+      <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-[#faf8f5] via-[#faf8f5]/92 via-42% to-transparent lg:block" />
+
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-6 pt-12 pb-6 sm:pt-16 lg:py-20">
+        <div className="max-w-xl lg:max-w-[52%]">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/60 bg-white px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#3f5246] shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-[#3f5246]" />
             COCOON BY THE CRAFTERS

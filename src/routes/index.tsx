@@ -47,8 +47,14 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "The Photocrafters | Professional Wedding & Candid Photography" },
       { property: "og:description", content: "Professional wedding photography and cinematic videography based in Kerala. We capture your most beautiful moments across South India." },
       { property: "og:type", content: "website" },
-      { property: "og:image", content: "https://thephotocrafters.in/logo.png" },
+      { property: "og:url", content: "https://www.photocrafters.in/" },
+      { property: "og:image", content: "https://www.photocrafters.in/og-weddings.jpg" },
+      { property: "og:image:secure_url", content: "https://www.photocrafters.in/og-weddings.jpg" },
+      { property: "og:image:type", content: "image/jpeg" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "https://www.photocrafters.in/og-weddings.jpg" },
     ],
     links: [
       { rel: "canonical", href: "https://thephotocrafters.in" }
