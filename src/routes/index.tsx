@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import logoAsset from "@/assets/logo.png";
+import { cocoonByCategory } from "@/data/cocoonAssets";
 import g1 from "@/assets/gallery/1.jpg";
 import g2 from "@/assets/gallery/2 (1).jpg";
 import g3 from "@/assets/gallery/2 (3).jpg";
@@ -132,6 +133,20 @@ export function Header({ variant = "weddings" }: { variant?: "weddings" | "cocoo
 
         <nav className="hidden items-center gap-6 lg:flex">
           {navItems.map((n) => {
+            if (!isCocoon && n.label === "Cocoon") {
+              return (
+                <Link
+                  key={n.label}
+                  to="/cocoon"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/70 bg-[#eef2ef] px-3.5 py-1.5 text-xs font-semibold text-[#3f5246] shadow-xs transition-all hover:border-[#3f5246]/40 hover:bg-[#e4ebe6]"
+                >
+                  <span>Cocoon</span>
+                  <span className="rounded-full bg-[#c5b49b]/40 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#2c3530]">
+                    Kids &amp; Milestones
+                  </span>
+                </Link>
+              );
+            }
             const isPrimaryBrand =
               (n.label === "Weddings" && !isCocoon) ||
               (n.label === "Cocoon" && isCocoon);
@@ -190,9 +205,13 @@ export function Header({ variant = "weddings" }: { variant?: "weddings" | "cocoo
           )}
           <Link
             to={isCocoon ? "/" : "/cocoon"}
-            className="rounded-xl border border-[#3f5246]/25 bg-white px-3 py-2 text-xs font-semibold text-[#3f5246]"
+            className={
+              isCocoon
+                ? "rounded-xl border border-[#3f5246]/25 bg-white px-3 py-2 text-xs font-semibold text-[#3f5246]"
+                : "inline-flex items-center gap-1.5 rounded-full border border-[#c5b49b]/70 bg-[#eef2ef] px-3 py-1.5 text-xs font-semibold text-[#3f5246]"
+            }
           >
-            {isCocoon ? "Weddings" : "Cocoon"}
+            {isCocoon ? "Weddings" : "Cocoon · Milestones"}
           </Link>
           <Link
             to={isCocoon ? "/cocoon" : "/packages"}
@@ -246,6 +265,14 @@ export function Hero() {
               className="rounded-2xl border border-[color:var(--olive)]/25 bg-white px-7 py-4 text-sm font-semibold text-[color:var(--olive)] transition-colors hover:bg-[color:var(--olive-tint)]"
             >
               View Standard Packages
+            </Link>
+          </div>
+          <div className="mt-6">
+            <Link
+              to="/cocoon"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#3f5246] underline decoration-[#c5b49b] decoration-2 underline-offset-4 transition-colors hover:text-[#2c3530]"
+            >
+              Looking for Maternity, Newborn, Baptism, Communion or Birthday shoots? Explore Cocoon by The Crafters →
             </Link>
           </div>
         </div>
@@ -2058,29 +2085,49 @@ function ContactLink({
 }
 
 export function CocoonSwitcherBanner() {
+  const previews = [
+    cocoonByCategory.Maternity[0],
+    cocoonByCategory.Newborn[0],
+    cocoonByCategory.Birthday[0],
+  ].filter(Boolean);
+
   return (
-    <section className="mx-auto max-w-7xl px-6 -mt-8 pb-4">
-      <Link
-        to="/cocoon"
-        className="group flex flex-col items-start justify-between gap-4 rounded-3xl border border-[#c5b49b]/45 bg-[#faf8f5] px-7 py-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#3f5246]/35 hover:shadow-md sm:flex-row sm:items-center"
-      >
-        <div className="flex items-center gap-3.5">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#eef2ef] text-sm font-semibold text-[#3f5246]">
-            ✦
-          </span>
+    <section className="mx-auto max-w-7xl px-6 -mt-8 pb-6">
+      <div className="flex flex-col justify-between gap-6 rounded-3xl border border-[#c5b49b]/50 bg-[#faf8f5] p-6 shadow-sm sm:p-8 lg:flex-row lg:items-center">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+          {previews.length > 0 && (
+            <div className="flex shrink-0 items-center -space-x-3">
+              {previews.map((item) => (
+                <img
+                  key={item.id}
+                  src={item.img}
+                  alt={item.alt}
+                  className="h-16 w-16 rounded-2xl border-2 border-[#faf8f5] object-cover shadow-sm sm:h-20 sm:w-20"
+                  loading="lazy"
+                  decoding="async"
+                />
+              ))}
+            </div>
+          )}
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#5f7367]">
-              Family &amp; Milestone Division
-            </div>
-            <div className="mt-0.5 font-display text-sm font-semibold text-[#2c3530] sm:text-base">
-              Cocoon by The Crafters — Maternity, Newborn, Baptism, Holy Communion &amp; Birthday Packages →
-            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eef2ef] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#3f5246]">
+              Cocoon by The Crafters
+            </span>
+            <h2 className="mt-2 font-display text-xl font-semibold text-[#2c3530] sm:text-2xl">
+              Maternity, Newborn, Baptism, Holy Communion &amp; Birthday
+            </h2>
+            <p className="mt-1 text-xs text-[#5f7367] sm:text-sm">
+              Dedicated family &amp; child milestone collections, highlight films, and heirloom story albums.
+            </p>
           </div>
         </div>
-        <span className="shrink-0 rounded-full bg-[#3f5246] px-4 py-2 text-xs font-semibold text-white transition-transform group-hover:scale-[1.03]">
-          Explore Cocoon
-        </span>
-      </Link>
+        <Link
+          to="/cocoon"
+          className="inline-flex shrink-0 items-center justify-center rounded-2xl bg-[#3f5246] px-6 py-3.5 text-sm font-semibold text-white shadow-md shadow-[#3f5246]/15 transition-transform hover:scale-[1.02]"
+        >
+          Explore Cocoon →
+        </Link>
+      </div>
     </section>
   );
 }

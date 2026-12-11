@@ -86,13 +86,27 @@ function CocoonHero({
   onJumpToCategory: (tab: PackageTabId) => void;
 }) {
   return (
-    <section id="home" className="relative overflow-hidden">
-      <div className="pointer-events-none absolute -top-40 -right-40 h-[520px] w-[520px] rounded-full bg-[#eef2ef] blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-40 -left-40 h-[420px] w-[420px] rounded-full bg-[#c5b49b]/20 blur-3xl" />
+    <section
+      id="home"
+      className="relative flex min-h-[560px] w-full items-center overflow-hidden bg-[#faf8f5] lg:min-h-[640px]"
+    >
+      {heroCocoonImage && (
+        <img
+          src={heroCocoonImage}
+          alt="Newborn baby wrapped in olive knit blanket — Cocoon by The Crafters"
+          className="absolute inset-0 h-full w-full object-cover object-center lg:object-right"
+          decoding="async"
+        />
+      )}
 
-      <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-6 pt-16 pb-24 lg:grid-cols-12 lg:pt-24 lg:pb-28">
-        <div className="lg:col-span-7">
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/55 bg-white px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#3f5246]">
+      {/* Mobile soft readable wash + Desktop smooth left-to-right gradient overlay */}
+      <div className="pointer-events-none absolute inset-0 bg-[#faf8f5]/75 lg:bg-transparent" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#faf8f5] via-[#faf8f5]/92 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#faf8f5] to-transparent" />
+
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 sm:py-20 lg:py-24">
+        <div className="max-w-2xl">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/60 bg-white/95 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#3f5246] shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-[#3f5246]" />
             COCOON BY THE CRAFTERS
           </span>
@@ -101,12 +115,12 @@ function CocoonHero({
             Maternity, Newborn, Baptism, Holy Communion &amp; Birthday
           </h1>
 
-          <p className="mt-6 max-w-xl text-base leading-relaxed text-[#2c3530]/75 sm:text-lg">
+          <p className="mt-6 max-w-xl text-base leading-relaxed text-[#2c3530]/85 sm:text-lg">
             Serene, heartfelt storytelling for every chapter of your growing family — from the quiet
             glow of motherhood to your child&apos;s first steps and sacred celebrations.
           </p>
 
-          <p className="mt-3 max-w-xl text-sm text-[#5f7367]">
+          <p className="mt-3 max-w-xl text-sm font-medium text-[#5f7367]">
             Crafted by The Photocrafters across Kerala, Chennai, Bangalore, Hyderabad, and Mumbai.
           </p>
 
@@ -121,11 +135,11 @@ function CocoonHero({
                   key={tab.id}
                   type="button"
                   onClick={() => onJumpToCategory(tab.id)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3f5246]/20 bg-white px-4 py-2 text-xs font-semibold text-[#2c3530] shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#3f5246] hover:bg-[#eef2ef] hover:text-[#3f5246]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3f5246]/20 bg-white/95 px-4 py-2 text-xs font-semibold text-[#2c3530] shadow-xs backdrop-blur-xs transition-all hover:-translate-y-0.5 hover:border-[#3f5246] hover:bg-[#eef2ef] hover:text-[#3f5246]"
                 >
                   <span>{tab.label}</span>
                   {tab.badge && (
-                    <span className="rounded-full bg-[#c5b49b]/30 px-2 py-0.5 text-[10px] font-semibold text-[#2c3530]">
+                    <span className="rounded-full bg-[#c5b49b]/35 px-2 py-0.5 text-[10px] font-semibold text-[#2c3530]">
                       {tab.badge}
                     </span>
                   )}
@@ -143,23 +157,10 @@ function CocoonHero({
             </a>
             <a
               href="#packages"
-              className="rounded-2xl border border-[#3f5246]/25 bg-white px-7 py-4 text-sm font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef]"
+              className="rounded-2xl border border-[#3f5246]/25 bg-white/95 px-7 py-4 text-sm font-semibold text-[#3f5246] backdrop-blur-xs transition-colors hover:bg-[#eef2ef]"
             >
               View Milestone Packages
             </a>
-          </div>
-        </div>
-
-        <div className="relative lg:col-span-5">
-          <div className="relative overflow-hidden rounded-[2rem] border border-[#c5b49b]/40 bg-[#eef2ef] p-2 shadow-xl shadow-[#3f5246]/10">
-            {heroCocoonImage && (
-              <img
-                src={heroCocoonImage}
-                alt="Newborn baby wrapped in olive knit blanket — Cocoon by The Crafters"
-                className="aspect-[4/3] w-full rounded-[1.6rem] object-cover lg:aspect-[4/5]"
-                decoding="async"
-              />
-            )}
           </div>
         </div>
       </div>

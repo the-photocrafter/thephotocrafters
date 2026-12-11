@@ -31,14 +31,18 @@ interface EventState {
   prePostShoot: boolean;
   highlights: number;
   reels: number;
-  usb: number;
-  fullVideo: number;
 }
 
-interface KeepsakesState {
+interface SharedDeliverablesState {
   album: number;
+}
+
+interface AddOnsState {
+  extraFrame: number;
   miniBook: number;
-  frame: number;
+  wallCalendar: number;
+  usb: number;
+  fullVideo: number;
 }
 
 const RATES = {
@@ -52,13 +56,16 @@ const RATES = {
     prePostShoot: 4000,
     highlights: 4000,
     reel: 500,
+  },
+  deliverables: {
+    album: 10000,
+  },
+  addons: {
+    extraFrame: 600,
+    miniBook: 500,
+    wallCalendar: 500,
     usb: 1400,
     fullVideo: 2500,
-  },
-  keepsakes: {
-    album: 10000,
-    miniBook: 500,
-    frame: 600,
   },
 } as const;
 
@@ -71,8 +78,6 @@ const createInitialEvent = (): EventState => ({
   prePostShoot: false,
   highlights: 0,
   reels: 0,
-  usb: 0,
-  fullVideo: 0,
 });
 
 function isEventMilestone(m: MilestoneId): m is "Baptism" | "Holy Communion" {
@@ -106,13 +111,32 @@ export function CocoonBuilder() {
     "Holy Communion": createInitialEvent(),
   });
 
-  const [keepsakes, setKeepsakes] = useState<KeepsakesState>({
-    album: 0,
+  const [sharedDeliverables, setSharedDeliverables] =
+    useState<SharedDeliverablesState>({
+      album: 0,
+    });
+
+  const [addons, setAddons] = useState<AddOnsState>({
+    extraFrame: 0,
     miniBook: 0,
-    frame: 0,
+    wallCalendar: 0,
+    usb: 0,
+    fullVideo: 0,
   });
 
   const [isQuoteCalculated, setIsQuoteCalculated] = useState(false);
+
+  const hasSelectedEvent =
+    selectedMilestones.includes("Baptism") ||
+    selectedMilestones.includes("Holy Communion");
+
+  const hasTwoPlusEventVideographers = useMemo(() => {
+    return (["Baptism", "Holy Communion"] as const).some((m) => {
+      if (!selectedMilestones.includes(m)) return false;
+      const ev = events[m];
+      return ev.video + ev.candidVideo >= 2;
+    });
+  }, [selectedMilestones, events]);
 
   const toggleMilestone = (m: MilestoneId) => {
     setSelectedMilestones((prev) =>
@@ -146,32 +170,58 @@ export function CocoonBuilder() {
         next.highlights = 0;
         next.reels = 0;
       }
-      if (totalVideographers < 2) {
-        next.fullVideo = 0;
-      }
       return { ...prev, [m]: next };
     });
   };
 
+  // Reset event-only paid add-ons when gating conditions are no longer met
+  useEffect(() => {
+    setAddons((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      if (!hasSelectedEvent && next.usb > 0) {
+        next.usb = 0;
+        changed = true;
+      }
+      if (!hasTwoPlusEventVideographers && next.fullVideo > 0) {
+        next.fullVideo = 0;
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [hasSelectedEvent, hasTwoPlusEventVideographers]);
+
   useEffect(() => {
     setIsQuoteCalculated(false);
-  }, [selectedMilestones, newbornThemes, sessions, events, keepsakes]);
+  }, [
+    selectedMilestones,
+    newbornThemes,
+    sessions,
+    events,
+    sharedDeliverables,
+    addons,
+  ]);
 
   const showMaternityNewbornNote =
     selectedMilestones.includes("Maternity") ||
     selectedMilestones.includes("Newborn");
 
-  const { total, hasService, activeSummary } = useMemo(() => {
+  const {
+    total,
+    hasService,
+    coverageGroups,
+    deliverableLines,
+    addonLines,
+    complimentaryLines,
+  } = useMemo(() => {
     let baseSum = 0;
     let hasAnyService = false;
     let qualifiedSessions = 0;
     let qualifiedEvents = 0;
     let hasUnqualifiedEventService = false;
 
-    const summaryGroups: {
-      title: string;
-      lines: string[];
-    }[] = [];
+    const covGroups: { title: string; lines: string[] }[] = [];
+    const delivLines: string[] = [];
 
     for (const m of selectedMilestones) {
       if (!isEventMilestone(m)) {
@@ -201,11 +251,11 @@ export function CocoonBuilder() {
         if (s.video > 0 && s.reel > 0) {
           hasAnyService = true;
           baseSum += s.reel * RATES.session.reel;
-          lines.push(`${s.reel}× Social Reel`);
+          delivLines.push(`${s.reel}× ${m} Social Reel`);
         }
 
         if (lines.length > 0) {
-          summaryGroups.push({ title: m, lines });
+          covGroups.push({ title: m, lines });
         }
       } else {
         const ev = events[m];
@@ -250,25 +300,17 @@ export function CocoonBuilder() {
         if (totalVideographers >= 1 && ev.highlights > 0) {
           eventHadAny = true;
           baseSum += ev.highlights * RATES.event.highlights;
-          lines.push(`${ev.highlights}× 3–5 Min Highlights Video`);
+          delivLines.push(`${ev.highlights}× ${m} 3–5 Min Highlights Video`);
         }
 
         if (totalVideographers >= 1 && ev.reels > 0) {
           eventHadAny = true;
           baseSum += ev.reels * RATES.event.reel;
-          lines.push(`${ev.reels}× Event Reel`);
+          delivLines.push(`${ev.reels}× ${m} Event Reels`);
         }
 
-        if (ev.usb > 0) {
-          eventHadAny = true;
-          baseSum += ev.usb * RATES.event.usb;
-          lines.push(`${ev.usb}× Full Photos in USB`);
-        }
-
-        if (totalVideographers >= 2 && ev.fullVideo > 0) {
-          eventHadAny = true;
-          baseSum += ev.fullVideo * RATES.event.fullVideo;
-          lines.push(`${ev.fullVideo}× Full-Length Video`);
+        if (lines.length > 0) {
+          covGroups.push({ title: m, lines });
         }
 
         if (eventHadAny) {
@@ -278,32 +320,51 @@ export function CocoonBuilder() {
           } else {
             hasUnqualifiedEventService = true;
           }
-          summaryGroups.push({ title: m, lines });
         }
       }
     }
 
-    const keepsakeLines: string[] = [];
-    if (keepsakes.album > 0) {
+    if (sharedDeliverables.album > 0) {
       hasAnyService = true;
-      baseSum += keepsakes.album * RATES.keepsakes.album;
-      keepsakeLines.push(
-        `${keepsakes.album}× 18×12 60-Page Premium Album${selectedMilestones.length > 1 ? " (Combined)" : ""}`,
+      baseSum += sharedDeliverables.album * RATES.deliverables.album;
+      delivLines.push(
+        `${sharedDeliverables.album}× 18×12 60-Page Premium Album${
+          selectedMilestones.length > 1 ? " (Combined)" : ""
+        }`,
       );
     }
-    if (keepsakes.miniBook > 0) {
+
+    // Paid Add-Ons (default 0)
+    const addLines: string[] = [];
+    if (addons.extraFrame > 0) {
       hasAnyService = true;
-      baseSum += keepsakes.miniBook * RATES.keepsakes.miniBook;
-      keepsakeLines.push(`${keepsakes.miniBook}× Mini Book`);
+      baseSum += addons.extraFrame * RATES.addons.extraFrame;
+      addLines.push(`${addons.extraFrame}× Extra Photo Frame`);
     }
-    if (keepsakes.frame > 0) {
+    if (addons.miniBook > 0) {
       hasAnyService = true;
-      baseSum += keepsakes.frame * RATES.keepsakes.frame;
-      keepsakeLines.push(`${keepsakes.frame}× Photo Frame`);
+      baseSum += addons.miniBook * RATES.addons.miniBook;
+      addLines.push(`${addons.miniBook}× Mini Book`);
     }
-    if (keepsakeLines.length > 0) {
-      summaryGroups.push({ title: "Shared Keepsakes", lines: keepsakeLines });
+    if (addons.wallCalendar > 0) {
+      hasAnyService = true;
+      baseSum += addons.wallCalendar * RATES.addons.wallCalendar;
+      addLines.push(`${addons.wallCalendar}× Wall Calendar`);
     }
+    if (hasSelectedEvent && addons.usb > 0) {
+      hasAnyService = true;
+      baseSum += addons.usb * RATES.addons.usb;
+      addLines.push(`${addons.usb}× Full Photos in USB`);
+    }
+    if (hasTwoPlusEventVideographers && addons.fullVideo > 0) {
+      hasAnyService = true;
+      baseSum += addons.fullVideo * RATES.addons.fullVideo;
+      addLines.push(`${addons.fullVideo}× Full-Length Traditional Video`);
+    }
+
+    // Complimentary rule: ONLY 1x Photo Frame when at least 1 Photography service is selected
+    const hasPhotographyService = qualifiedSessions + qualifiedEvents > 0;
+    const compLines = hasPhotographyService ? ["1× Photo Frame"] : [];
 
     // Progressive Hidden Margin Cap (Max ₹15,000 ceiling)
     let hiddenMargin = 0;
@@ -311,13 +372,10 @@ export function CocoonBuilder() {
       const totalQualified = qualifiedSessions + qualifiedEvents;
       if (qualifiedEvents > 0) {
         if (totalQualified >= 3) {
-          // Cap total hidden margin at ₹15,000 exact (₹11,500 profit + ₹3,500 travel)
           hiddenMargin = 15000;
         } else if (totalQualified === 2) {
-          // 1 Session + 1 Event (or 2 Events): ₹11,000 profit + ₹3,500 travel
           hiddenMargin = 14500;
         } else {
-          // 1 Event only: ₹10,000 profit + ₹3,500 travel
           hiddenMargin = 13500;
         }
       } else if (qualifiedSessions > 0) {
@@ -329,7 +387,6 @@ export function CocoonBuilder() {
           hiddenMargin = 8500;
         }
       } else {
-        // Only non-photography items selected
         hiddenMargin = hasUnqualifiedEventService ? 13500 : 5000;
       }
     }
@@ -337,31 +394,50 @@ export function CocoonBuilder() {
     return {
       total: baseSum + hiddenMargin,
       hasService: hasAnyService,
-      activeSummary: summaryGroups,
+      coverageGroups: covGroups,
+      deliverableLines: delivLines,
+      addonLines: addLines,
+      complimentaryLines: compLines,
     };
-  }, [selectedMilestones, newbornThemes, sessions, events, keepsakes]);
-
-  const complimentaryItems = useMemo(() => {
-    if (!hasService) return [];
-    const items: string[] = [];
-    if (keepsakes.album > 0) {
-      items.push(`${keepsakes.album * 2}× A4 Photo Frames (with Album)`);
-      items.push(`${keepsakes.album}× Wall Calendar (with Album)`);
-    }
-    items.push("Digital Photo Gallery");
-    return items;
-  }, [hasService, keepsakes.album]);
+  }, [
+    selectedMilestones,
+    newbornThemes,
+    sessions,
+    events,
+    sharedDeliverables,
+    addons,
+    hasSelectedEvent,
+    hasTwoPlusEventVideographers,
+  ]);
 
   const handleSendQuote = () => {
     if (!hasService) return;
 
-    const sections = activeSummary.map(
-      (g) => `\n*${g.title.toUpperCase()}*\n${g.lines.map((l) => `- ${l}`).join("\n")}`,
-    );
+    const sections: string[] = [];
 
-    if (complimentaryItems.length > 0) {
+    if (coverageGroups.length > 0) {
+      sections.push("\n*MILESTONE COVERAGE*");
+      coverageGroups.forEach((g) => {
+        sections.push(`_${g.title}_`);
+        g.lines.forEach((l) => sections.push(`- ${l}`));
+      });
+    }
+
+    if (deliverableLines.length > 0) {
       sections.push(
-        `\n*COMPLIMENTARY*\n${complimentaryItems.map((c) => `- ${c}`).join("\n")}`,
+        `\n*DELIVERABLES*\n${deliverableLines.map((l) => `- ${l}`).join("\n")}`,
+      );
+    }
+
+    if (addonLines.length > 0) {
+      sections.push(
+        `\n*ADD-ONS*\n${addonLines.map((l) => `- ${l}`).join("\n")}`,
+      );
+    }
+
+    if (complimentaryLines.length > 0) {
+      sections.push(
+        `\n*COMPLIMENTARY*\n${complimentaryLines.map((c) => `- ${c}`).join("\n")}`,
       );
     }
 
@@ -378,6 +454,13 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
     );
   };
 
+  const sessionDeliverablesSelected = selectedMilestones.filter(
+    (m): m is "Maternity" | "Newborn" | "Birthday" => !isEventMilestone(m),
+  );
+  const eventDeliverablesSelected = selectedMilestones.filter(
+    (m): m is "Baptism" | "Holy Communion" => isEventMilestone(m),
+  );
+
   return (
     <section id="builder" className="bg-[#eef2ef]/65 py-24 sm:py-32">
       <div className="mx-auto max-w-6xl px-6">
@@ -389,7 +472,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
             Build your custom milestone package
           </h2>
           <p className="mt-4 text-[#2c3530]/70">
-            Select one or multiple milestones and combine keepsakes into one seamless quote.
+            Select one or multiple milestones and combine films, albums, and add-ons into one seamless quote.
           </p>
         </div>
 
@@ -402,16 +485,16 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
               <p className="mt-2 text-xs text-[#2c3530]/60">
                 Choose one milestone or bundle multiple chapters together for automatic combo savings.
               </p>
-              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+              <div className="mt-5 flex flex-wrap gap-3">
                 {MILESTONE_ORDER.map((m) => {
                   const checked = selectedMilestones.includes(m);
                   return (
                     <label
                       key={m}
-                      className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-semibold transition-all ${
+                      className={`inline-flex cursor-pointer items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-semibold whitespace-nowrap transition-all ${
                         checked
                           ? "border-[#3f5246] bg-[#3f5246] text-white shadow-sm"
-                          : "border-[#3f5246]/20 bg-[#faf8f5] text-[#2c3530]/80 hover:border-[#3f5246]/45"
+                          : "border-[#3f5246]/20 bg-[#faf8f5] text-[#2c3530]/85 hover:border-[#3f5246]/45"
                       }`}
                     >
                       <input
@@ -420,7 +503,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                         onChange={() => toggleMilestone(m)}
                         className="h-4 w-4 shrink-0 rounded accent-[#c5b49b]"
                       />
-                      <span className="truncate">{m}</span>
+                      <span>{m}</span>
                     </label>
                   );
                 })}
@@ -433,7 +516,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
               </div>
             )}
 
-            {/* Dynamic Milestone Blocks */}
+            {/* Dynamic Milestone Coverage Blocks */}
             {selectedMilestones.map((m, idx) => {
               const stepNum = idx + 2;
               if (!isEventMilestone(m)) {
@@ -445,10 +528,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                     className="rounded-3xl border border-[#3f5246]/12 bg-white p-6 sm:p-8"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <StepHeader
-                        n={stepNum}
-                        title={`${m} Session Coverage`}
-                      />
+                      <StepHeader n={stepNum} title={`${m} Session Coverage`} />
                       <span className="rounded-full bg-[#eef2ef] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#5f7367]">
                         Session
                       </span>
@@ -459,7 +539,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                         <span className="text-xs font-semibold uppercase tracking-wider text-[#5f7367]">
                           Themes / Setups:
                         </span>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           {([2, 3] as const).map((t) => (
                             <button
                               key={t}
@@ -482,7 +562,9 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                       <CounterItem
                         label="Photography"
                         sublabel={
-                          isNewborn ? `${newbornThemes} Themes setup` : undefined
+                          isNewborn
+                            ? `${newbornThemes} Themes setup (1× Photo Frame complimentary)`
+                            : "Includes 1× complimentary Photo Frame"
                         }
                         count={s.photo}
                         onCount={(count) =>
@@ -491,22 +573,10 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                       />
                       <CounterItem
                         label="Videography"
+                        sublabel="Unlocks Social Reel in Deliverables"
                         count={s.video}
                         onCount={(count) =>
                           updateSession(m, { video: Math.max(0, count) })
-                        }
-                      />
-                      <CounterItem
-                        label="Reel"
-                        sublabel={
-                          s.video > 0
-                            ? "1 Vertical Highlight Reel"
-                            : "Requires Videography"
-                        }
-                        count={s.reel}
-                        disabled={s.video <= 0}
-                        onCount={(count) =>
-                          updateSession(m, { reel: Math.max(0, count) })
                         }
                       />
                     </div>
@@ -516,7 +586,6 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
 
               // Event Milestone (Baptism / Holy Communion)
               const ev = events[m];
-              const totalVideographers = ev.video + ev.candidVideo;
               return (
                 <div
                   key={m}
@@ -535,7 +604,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                       sublabel={
                         ev.prePostShoot
                           ? "Combined rate with Pre/Post shoot"
-                          : undefined
+                          : "Includes 1× complimentary Photo Frame"
                       }
                       count={ev.photo}
                       onCount={(count) =>
@@ -544,6 +613,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                     />
                     <CounterItem
                       label="Videography"
+                      sublabel="Unlocks Highlights & Event Reels"
                       count={ev.video}
                       onCount={(count) =>
                         updateEvent(m, { video: Math.max(0, count) })
@@ -568,7 +638,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                   {/* Pre/Post Event Shoot Toggle */}
                   <div className="mt-4">
                     <label
-                      className={`flex cursor-pointer items-center justify-between gap-4 rounded-2xl border p-4 transition-all ${
+                      className={`flex cursor-pointer flex-wrap items-center justify-between gap-4 rounded-2xl border p-4 transition-all ${
                         ev.prePostShoot
                           ? "border-[#3f5246]/45 bg-[#eef2ef]/75"
                           : "border-[#3f5246]/12 bg-[#faf8f5]"
@@ -592,19 +662,59 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                       />
                     </label>
                   </div>
+                </div>
+              );
+            })}
 
-                  {/* Event Deliverables */}
-                  <div className="mt-5 border-t border-[#3f5246]/10 pt-5">
-                    <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[#5f7367]">
-                      {m} Films & Media Deliverables
-                    </div>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {/* Deliverables Section */}
+            <div className="rounded-3xl border border-[#3f5246]/12 bg-white p-6 sm:p-8">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <StepHeader
+                  n={selectedMilestones.length + 2}
+                  title="Deliverables"
+                />
+                {selectedMilestones.length > 1 && (
+                  <span className="rounded-full bg-[#c5b49b]/30 px-3 py-1 text-[11px] font-semibold text-[#2c3530]">
+                    Album combines all selected milestones
+                  </span>
+                )}
+              </div>
+              <p className="mt-2 text-xs text-[#2c3530]/60">
+                Select films, reels, and heirloom album deliverables for your chosen milestones.
+              </p>
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                {sessionDeliverablesSelected.map((m) => {
+                  const s = sessions[m];
+                  return (
+                    <CounterItem
+                      key={`${m}-reel`}
+                      label={`${m} Social Reel`}
+                      sublabel={
+                        s.video > 0
+                          ? "1 Vertical Highlight Reel"
+                          : `Requires ${m} Videography`
+                      }
+                      count={s.reel}
+                      disabled={s.video <= 0}
+                      onCount={(count) =>
+                        updateSession(m, { reel: Math.max(0, count) })
+                      }
+                    />
+                  );
+                })}
+
+                {eventDeliverablesSelected.map((m) => {
+                  const ev = events[m];
+                  const totalVideographers = ev.video + ev.candidVideo;
+                  return (
+                    <div key={`${m}-deliv`} className="contents">
                       <CounterItem
-                        label="3–5 Min Highlights Video"
+                        label={`${m} 3–5 Min Highlights Video`}
                         sublabel={
                           totalVideographers >= 1
                             ? "Cinematic highlight edit"
-                            : "Requires Videography"
+                            : `Requires ${m} Videography`
                         }
                         count={ev.highlights}
                         disabled={totalVideographers < 1}
@@ -613,11 +723,11 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                         }
                       />
                       <CounterItem
-                        label="Event Reels"
+                        label={`${m} Event Reels`}
                         sublabel={
                           totalVideographers >= 1
                             ? "Short vertical edits"
-                            : "Requires Videography"
+                            : `Requires ${m} Videography`
                         }
                         count={ev.reels}
                         disabled={totalVideographers < 1}
@@ -625,72 +735,91 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                           updateEvent(m, { reels: Math.max(0, count) })
                         }
                       />
-                      <CounterItem
-                        label="Full Photos in USB"
-                        count={ev.usb}
-                        onCount={(count) =>
-                          updateEvent(m, { usb: Math.max(0, count) })
-                        }
-                      />
-                      <CounterItem
-                        label="Full-Length Video"
-                        sublabel={
-                          totalVideographers >= 2
-                            ? "Unlocked with 2+ videographers"
-                            : "Requires 2+ videographers"
-                        }
-                        count={ev.fullVideo}
-                        disabled={totalVideographers < 2}
-                        onCount={(count) =>
-                          updateEvent(m, { fullVideo: Math.max(0, count) })
-                        }
-                      />
                     </div>
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })}
 
-            {/* Shared Keepsakes & Combined Album */}
-            <div className="rounded-3xl border border-[#3f5246]/12 bg-white p-6 sm:p-8">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <StepHeader
-                  n={selectedMilestones.length + 2}
-                  title="Shared Keepsakes & Combined Album"
+                <CounterItem
+                  label="18×12 60-Page Premium Album"
+                  sublabel={
+                    selectedMilestones.length > 1
+                      ? "Combines photos from all selected milestones"
+                      : "Heirloom 60-page layflat album"
+                  }
+                  count={sharedDeliverables.album}
+                  onCount={(count) =>
+                    setSharedDeliverables({ album: Math.max(0, count) })
+                  }
                 />
-                {selectedMilestones.length > 1 && (
-                  <span className="rounded-full bg-[#c5b49b]/30 px-3 py-1 text-[11px] font-semibold text-[#2c3530]">
-                    Combines all selected milestones
-                  </span>
-                )}
               </div>
+            </div>
+
+            {/* Paid Add-Ons Section */}
+            <div className="rounded-3xl border border-[#3f5246]/12 bg-white p-6 sm:p-8">
+              <StepHeader
+                n={selectedMilestones.length + 3}
+                title="Paid Add-Ons"
+              />
               <p className="mt-2 text-xs text-[#2c3530]/60">
-                18×12 60-Page Premium Album combines photos from all selected milestones into 1 heirloom album (includes 2 A4 Photo Frames + 1 Wall Calendar).
+                Optional physical prints and extra media — all default to 0 and are charged only if added.
               </p>
 
-              <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <CounterItem
-                  label="18×12 60-Page Album"
-                  sublabel="Includes 2 A4 Frames + 1 Calendar"
-                  count={keepsakes.album}
+                  label="Extra Photo Frame"
+                  sublabel="Additional framed print"
+                  count={addons.extraFrame}
                   onCount={(count) =>
-                    setKeepsakes((k) => ({ ...k, album: Math.max(0, count) }))
+                    setAddons((a) => ({ ...a, extraFrame: Math.max(0, count) }))
                   }
                 />
                 <CounterItem
                   label="Mini Book"
-                  count={keepsakes.miniBook}
+                  sublabel="Compact keepsake copy"
+                  count={addons.miniBook}
                   onCount={(count) =>
-                    setKeepsakes((k) => ({ ...k, miniBook: Math.max(0, count) }))
+                    setAddons((a) => ({ ...a, miniBook: Math.max(0, count) }))
                   }
                 />
                 <CounterItem
-                  label="Photo Frame"
-                  count={keepsakes.frame}
+                  label="Wall Calendar"
+                  sublabel="Custom printed family calendar"
+                  count={addons.wallCalendar}
                   onCount={(count) =>
-                    setKeepsakes((k) => ({ ...k, frame: Math.max(0, count) }))
+                    setAddons((a) => ({
+                      ...a,
+                      wallCalendar: Math.max(0, count),
+                    }))
                   }
                 />
+                {hasSelectedEvent && (
+                  <CounterItem
+                    label="Full Photos in USB"
+                    sublabel="Complete high-resolution ceremony gallery"
+                    count={addons.usb}
+                    onCount={(count) =>
+                      setAddons((a) => ({ ...a, usb: Math.max(0, count) }))
+                    }
+                  />
+                )}
+                {hasSelectedEvent && (
+                  <CounterItem
+                    label="Full-Length Traditional Video"
+                    sublabel={
+                      hasTwoPlusEventVideographers
+                        ? "Unlocked with 2+ event videographers"
+                        : "Requires 2+ videographers on Baptism or Holy Communion"
+                    }
+                    count={addons.fullVideo}
+                    disabled={!hasTwoPlusEventVideographers}
+                    onCount={(count) =>
+                      setAddons((a) => ({
+                        ...a,
+                        fullVideo: Math.max(0, count),
+                      }))
+                    }
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -705,17 +834,45 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
 
                 {!hasService ? (
                   <p className="mt-4 text-sm italic text-[#2c3530]/55">
-                    No services selected yet. Toggle photography, films, or keepsakes on the left to build your package.
+                    No services selected yet. Toggle photography, films, or add-ons on the left to build your package.
                   </p>
                 ) : (
                   <div className="mt-4 space-y-5">
-                    {activeSummary.map((group) => (
-                      <div key={group.title}>
+                    {coverageGroups.length > 0 && (
+                      <div>
                         <h4 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#5f7367]">
-                          {group.title}
+                          Milestone Coverage
+                        </h4>
+                        <div className="mt-2 space-y-3">
+                          {coverageGroups.map((group) => (
+                            <div key={group.title}>
+                              <div className="text-xs font-semibold text-[#2c3530]">
+                                {group.title}
+                              </div>
+                              <ul className="mt-1 space-y-1">
+                                {group.lines.map((line, i) => (
+                                  <li
+                                    key={i}
+                                    className="flex gap-2 text-sm leading-relaxed text-[#2c3530]/80"
+                                  >
+                                    <span className="text-[#3f5246]">◆</span>
+                                    <span>{line}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {deliverableLines.length > 0 && (
+                      <div>
+                        <h4 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#5f7367]">
+                          DELIVERABLES
                         </h4>
                         <ul className="mt-2 space-y-1.5">
-                          {group.lines.map((line, i) => (
+                          {deliverableLines.map((line, i) => (
                             <li
                               key={i}
                               className="flex gap-2 text-sm leading-relaxed text-[#2c3530]/80"
@@ -726,15 +883,34 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                           ))}
                         </ul>
                       </div>
-                    ))}
+                    )}
 
-                    {complimentaryItems.length > 0 && (
+                    {addonLines.length > 0 && (
+                      <div>
+                        <h4 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#5f7367]">
+                          ADD-ONS
+                        </h4>
+                        <ul className="mt-2 space-y-1.5">
+                          {addonLines.map((line, i) => (
+                            <li
+                              key={i}
+                              className="flex gap-2 text-sm leading-relaxed text-[#2c3530]/80"
+                            >
+                              <span className="text-[#3f5246]">◆</span>
+                              <span>{line}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {complimentaryLines.length > 0 && (
                       <div>
                         <h4 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#5f7367]">
                           COMPLIMENTARY
                         </h4>
                         <ul className="mt-2 space-y-1.5">
-                          {complimentaryItems.map((item, i) => (
+                          {complimentaryLines.map((item, i) => (
                             <li
                               key={i}
                               className="flex gap-2 text-sm leading-relaxed text-[#3f5246]"
@@ -863,13 +1039,13 @@ function CounterItem({
             : "border-[#3f5246]/12 bg-white"
       }`}
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="truncate text-sm font-semibold text-[#2c3530]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex-1 basis-44">
+          <div className="text-sm leading-snug font-semibold text-[#2c3530]">
             {label}
           </div>
           {sublabel && (
-            <div className="mt-0.5 truncate text-[11px] text-[#5f7367]">
+            <div className="mt-1 text-xs leading-snug text-[#5f7367]">
               {sublabel}
             </div>
           )}
@@ -884,7 +1060,7 @@ function CounterItem({
           >
             −
           </button>
-          <span className="w-5 text-center text-sm font-semibold text-[#2c3530]">
+          <span className="w-6 text-center text-sm font-semibold text-[#2c3530]">
             {count}
           </span>
           <button

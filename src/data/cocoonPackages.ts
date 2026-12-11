@@ -1,5 +1,3 @@
-import { cocoonByCategory } from "./cocoonAssets";
-
 export type PackageTabId =
   | "Maternity"
   | "Newborn"
@@ -297,39 +295,30 @@ export interface HighlightVideoItem {
   thumbnail: string;
 }
 
-// Paste individual YouTube video URLs here as new films are published
 export const COCOON_HIGHLIGHT_VIDEOS: HighlightVideoItem[] = [
   {
-    id: "maternity-film",
-    title: "Golden Hour Maternity Story",
-    category: "Maternity Film",
-    duration: "02:45",
-    youtubeUrl: "https://www.youtube.com/@the.photocrafter",
-    thumbnail: cocoonByCategory.Maternity[0]?.img ?? "",
+    id: "UvR0RFZKjNk",
+    title: "Baptism of Celio — Christening Moments",
+    category: "BAPTISM HIGHLIGHTS",
+    duration: "07:43",
+    youtubeUrl: "https://youtu.be/UvR0RFZKjNk",
+    thumbnail: "https://img.youtube.com/vi/UvR0RFZKjNk/hqdefault.jpg",
   },
   {
-    id: "newborn-film",
-    title: "Tiny Toes & First Dreams",
-    category: "Newborn Reel",
-    duration: "01:30",
-    youtubeUrl: "https://www.youtube.com/@the.photocrafter",
-    thumbnail: cocoonByCategory.Newborn[0]?.img ?? "",
+    id: "UBHQQHJeHdY",
+    title: "Cocoon Milestone Highlights",
+    category: "MILESTONE FILM",
+    duration: "Highlight Film",
+    youtubeUrl: "https://youtu.be/UBHQQHJeHdY",
+    thumbnail: "https://img.youtube.com/vi/UBHQQHJeHdY/hqdefault.jpg",
   },
   {
-    id: "baptism-film",
-    title: "Grace & Blessings — Baptism Highlights",
-    category: "Baptism Highlights",
-    duration: "04:15",
-    youtubeUrl: "https://www.youtube.com/@the.photocrafter",
-    thumbnail: cocoonByCategory.Baptism[0]?.img ?? "",
-  },
-  {
-    id: "birthday-film",
-    title: "First Birthday Joy & Family Moments",
-    category: "Birthday Highlights",
-    duration: "03:20",
-    youtubeUrl: "https://www.youtube.com/@the.photocrafter",
-    thumbnail: cocoonByCategory.Birthday[0]?.img ?? "",
+    id: "lSSOJMSnQ84",
+    title: "Kuriakose's 1st Birthday — You Are My Sunshine",
+    category: "1ST BIRTHDAY HIGHLIGHTS",
+    duration: "03:03",
+    youtubeUrl: "https://youtu.be/lSSOJMSnQ84",
+    thumbnail: "https://img.youtube.com/vi/lSSOJMSnQ84/hqdefault.jpg",
   },
 ];
 
