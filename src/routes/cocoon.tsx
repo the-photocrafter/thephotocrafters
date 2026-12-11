@@ -41,7 +41,21 @@ const cocoonSchema = {
   ],
 };
 
+const TAB_QUERY_MAP: Record<string, PackageTabId> = {
+  maternity: "Maternity",
+  newborn: "Newborn",
+  baptism: "Baptism",
+  communion: "Holy Communion",
+  "holy-communion": "Holy Communion",
+  birthday: "Birthday",
+  combos: "Milestone Combos",
+  "milestone-combos": "Milestone Combos",
+};
+
 export const Route = createFileRoute("/cocoon")({
+  validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
+    tab: typeof search.tab === "string" ? search.tab : undefined,
+  }),
   head: () => ({
     meta: [
       {
@@ -94,15 +108,15 @@ function CocoonHero({
         <img
           src={heroCocoonImage}
           alt="Newborn baby wrapped in olive knit blanket — Cocoon by The Crafters"
-          className="absolute inset-0 h-full w-full object-cover object-center lg:object-right"
+          className="absolute inset-0 h-full w-full object-cover object-[78%_center] opacity-100 lg:object-right"
           decoding="async"
         />
       )}
 
-      {/* Mobile soft readable wash + Desktop smooth left-to-right gradient overlay */}
-      <div className="pointer-events-none absolute inset-0 bg-[#faf8f5]/75 lg:bg-transparent" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#faf8f5] via-[#faf8f5]/92 to-transparent" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#faf8f5] to-transparent" />
+      {/* Mobile subtle left/bottom scrim + Desktop tight left-side gradient fading out before baby portrait */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#faf8f5]/85 via-[#faf8f5]/55 to-transparent lg:hidden" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#faf8f5]/85 to-transparent lg:hidden" />
+      <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-[#faf8f5] via-[#faf8f5]/90 via-40% to-transparent lg:block" />
 
       <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 sm:py-20 lg:py-24">
         <div className="max-w-2xl">
@@ -681,8 +695,21 @@ function MilestoneFaqs() {
 
 /* ---------- Page ---------- */
 function CocoonPage() {
-  const [activePackageTab, setActivePackageTab] =
-    useState<PackageTabId>("Maternity");
+  const { tab } = Route.useSearch();
+  const mappedTab = tab ? TAB_QUERY_MAP[tab.toLowerCase()] : undefined;
+  const [activePackageTab, setActivePackageTab] = useState<PackageTabId>(
+    mappedTab ?? "Maternity",
+  );
+
+  useEffect(() => {
+    if (mappedTab) {
+      setActivePackageTab(mappedTab);
+      const el = document.getElementById("packages");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth" });
+      }
+    }
+  }, [mappedTab]);
 
   const handleJumpToCategory = (tab: PackageTabId) => {
     setActivePackageTab(tab);

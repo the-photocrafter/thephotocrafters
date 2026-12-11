@@ -1864,12 +1864,16 @@ export function Reviews({ variant = "weddings" }: { variant?: "weddings" | "coco
 }
 
 /* ---------- Other Services ---------- */
-const SERVICES = [
+const SERVICES: {
+  icon: string;
+  label: string;
+  cocoonTab?: string;
+}[] = [
   { icon: "◐", label: "Corporate Shoots" },
   { icon: "◑", label: "Documentary Shoots" },
-  { icon: "✦", label: "Birthday & Pre-Birthday" },
-  { icon: "❋", label: "Maternity" },
-  { icon: "❍", label: "Newborn" },
+  { icon: "✦", label: "Birthday & Pre-Birthday", cocoonTab: "birthday" },
+  { icon: "❋", label: "Maternity", cocoonTab: "maternity" },
+  { icon: "❍", label: "Newborn", cocoonTab: "newborn" },
   { icon: "◊", label: "Family Portraits" },
 ];
 
@@ -1886,20 +1890,35 @@ export function OtherServices() {
           </h2>
         </div>
         <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {SERVICES.map((s) => (
-            <a
-              key={s.label}
-              href={`https://wa.me/916282075839?text=${encodeURIComponent(`Hello! I am interested in your ${s.label} services. Can we discuss the details and pricing?`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex items-center gap-4 rounded-3xl border border-white/15 bg-white/5 p-6 backdrop-blur-sm transition-all hover:bg-white/10 text-left text-white decoration-none cursor-pointer"
-            >
-              <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-2xl text-[color:var(--olive)] shrink-0">
-                {s.icon}
-              </div>
-              <div className="font-display text-lg font-medium">{s.label}</div>
-            </a>
-          ))}
+          {SERVICES.map((s) =>
+            s.cocoonTab ? (
+              <Link
+                key={s.label}
+                to="/cocoon"
+                search={{ tab: s.cocoonTab }}
+                hash="packages"
+                className="group flex items-center gap-4 rounded-3xl border border-white/15 bg-white/5 p-6 backdrop-blur-sm transition-all hover:bg-white/10 text-left text-white decoration-none cursor-pointer"
+              >
+                <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-2xl text-[color:var(--olive)] shrink-0">
+                  {s.icon}
+                </div>
+                <div className="font-display text-lg font-medium">{s.label}</div>
+              </Link>
+            ) : (
+              <a
+                key={s.label}
+                href={`https://wa.me/916282075839?text=${encodeURIComponent(`Hello! I am interested in your ${s.label} services. Can we discuss the details and pricing?`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex items-center gap-4 rounded-3xl border border-white/15 bg-white/5 p-6 backdrop-blur-sm transition-all hover:bg-white/10 text-left text-white decoration-none cursor-pointer"
+              >
+                <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-2xl text-[color:var(--olive)] shrink-0">
+                  {s.icon}
+                </div>
+                <div className="font-display text-lg font-medium">{s.label}</div>
+              </a>
+            ),
+          )}
         </div>
         <div className="mt-14 text-center">
           <a

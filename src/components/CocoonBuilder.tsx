@@ -362,9 +362,17 @@ export function CocoonBuilder() {
       addLines.push(`${addons.fullVideo}× Full-Length Traditional Video`);
     }
 
-    // Complimentary rule: ONLY 1x Photo Frame when at least 1 Photography service is selected
+    // Complimentary rules:
+    // - Photography booking (>= 1 Photography): 1x Photo Frame
+    // - Album booking (>= 1 Premium Album): 1x Mini Book + 1x Wall Calendar (no extra A4 frames)
     const hasPhotographyService = qualifiedSessions + qualifiedEvents > 0;
-    const compLines = hasPhotographyService ? ["1× Photo Frame"] : [];
+    const compLines: string[] = [];
+    if (hasPhotographyService) {
+      compLines.push("1× Photo Frame");
+    }
+    if (sharedDeliverables.album > 0) {
+      compLines.push("1× Mini Book", "1× Wall Calendar");
+    }
 
     // Progressive Hidden Margin Cap (Max ₹15,000 ceiling)
     let hiddenMargin = 0;
@@ -743,8 +751,8 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                   label="18×12 60-Page Premium Album"
                   sublabel={
                     selectedMilestones.length > 1
-                      ? "Combines photos from all selected milestones"
-                      : "Heirloom 60-page layflat album"
+                      ? "Combines photos from all selected milestones · Includes complimentary 1× Mini Book & 1× Wall Calendar"
+                      : "Includes complimentary 1× Mini Book & 1× Wall Calendar"
                   }
                   count={sharedDeliverables.album}
                   onCount={(count) =>
