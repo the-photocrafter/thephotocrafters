@@ -102,25 +102,24 @@ function CocoonHero({
   return (
     <section
       id="home"
-      className="relative flex min-h-[560px] w-full items-center overflow-hidden bg-[#faf8f5] lg:min-h-[640px]"
+      className="relative w-full overflow-hidden bg-[#faf8f5] lg:flex lg:min-h-[640px] lg:items-center"
     >
+      {/* Desktop right-anchored portrait container (prevents full-width 16:9 zoom) */}
       {heroCocoonImage && (
-        <img
-          src={heroCocoonImage}
-          alt="Newborn baby wrapped in olive knit blanket — Cocoon by The Crafters"
-          className="absolute inset-0 h-full w-full object-cover object-[78%_center] opacity-100 lg:object-right"
-          decoding="async"
-        />
+        <div className="pointer-events-none hidden lg:block lg:absolute lg:top-0 lg:right-0 lg:h-full lg:w-[52%] xl:w-[48%]">
+          <img
+            src={heroCocoonImage}
+            alt="Newborn baby wrapped in olive knit blanket — Cocoon by The Crafters"
+            className="h-full w-full object-cover object-[58%_center] opacity-100"
+            decoding="async"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#faf8f5] via-[#faf8f5]/70 via-25% to-transparent" />
+        </div>
       )}
 
-      {/* Mobile subtle left/bottom scrim + Desktop tight left-side gradient fading out before baby portrait */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#faf8f5]/85 via-[#faf8f5]/55 to-transparent lg:hidden" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#faf8f5]/85 to-transparent lg:hidden" />
-      <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-[#faf8f5] via-[#faf8f5]/90 via-40% to-transparent lg:block" />
-
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 sm:py-20 lg:py-24">
-        <div className="max-w-2xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/60 bg-white/95 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#3f5246] shadow-xs">
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-6 pt-12 pb-6 sm:pt-16 lg:py-24">
+        <div className="max-w-xl lg:max-w-[54%] xl:max-w-[56%]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/60 bg-white px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#3f5246] shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-[#3f5246]" />
             COCOON BY THE CRAFTERS
           </span>
@@ -149,7 +148,7 @@ function CocoonHero({
                   key={tab.id}
                   type="button"
                   onClick={() => onJumpToCategory(tab.id)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3f5246]/20 bg-white/95 px-4 py-2 text-xs font-semibold text-[#2c3530] shadow-xs backdrop-blur-xs transition-all hover:-translate-y-0.5 hover:border-[#3f5246] hover:bg-[#eef2ef] hover:text-[#3f5246]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3f5246]/20 bg-white px-4 py-2 text-xs font-semibold text-[#2c3530] shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#3f5246] hover:bg-[#eef2ef] hover:text-[#3f5246]"
                 >
                   <span>{tab.label}</span>
                   {tab.badge && (
@@ -171,13 +170,25 @@ function CocoonHero({
             </a>
             <a
               href="#packages"
-              className="rounded-2xl border border-[#3f5246]/25 bg-white/95 px-7 py-4 text-sm font-semibold text-[#3f5246] backdrop-blur-xs transition-colors hover:bg-[#eef2ef]"
+              className="rounded-2xl border border-[#3f5246]/25 bg-white px-7 py-4 text-sm font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef]"
             >
               View Milestone Packages
             </a>
           </div>
         </div>
       </div>
+
+      {/* Mobile (< lg): stacked cleanly below text with zero cropping */}
+      {heroCocoonImage && (
+        <div className="px-6 pt-4 pb-10 lg:hidden">
+          <img
+            src={heroCocoonImage}
+            alt="Newborn baby wrapped in olive knit blanket — Cocoon by The Crafters"
+            className="h-auto w-full rounded-3xl object-contain shadow-md"
+            decoding="async"
+          />
+        </div>
+      )}
     </section>
   );
 }
