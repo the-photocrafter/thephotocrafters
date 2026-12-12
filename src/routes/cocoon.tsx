@@ -113,53 +113,53 @@ function CocoonHero({
   return (
     <section
       id="home"
-      className="relative min-h-[540px] w-full overflow-hidden bg-[#faf8f5] lg:flex lg:min-h-[600px] lg:items-center"
+      className="relative w-full overflow-hidden bg-[#faf8f5] lg:flex lg:h-[560px] lg:items-center xl:h-[600px]"
     >
-      {/* Desktop full-width hero image (wide landscape with negative space on left, white roses/baby/bunny on right) */}
+      {/* Desktop right-aligned 3:2 landscape image (prevents vertical zoom/top-cropping) */}
       {heroCocoonImage && (
         <img
           src={heroCocoonImage}
           alt="Newborn baby wrapped in olive knit blanket with white roses and bunny — Cocoon by The Crafters"
-          className="pointer-events-none hidden lg:block lg:absolute lg:inset-0 lg:h-full lg:w-full lg:object-cover lg:object-right"
+          className="pointer-events-none hidden lg:block lg:absolute lg:top-0 lg:right-0 lg:h-full lg:w-[68%] lg:object-cover lg:object-right"
           decoding="async"
         />
       )}
 
-      {/* Narrow left-side gradient overlay keeping left text crisp while white roses, baby, and bunny stay unobstructed */}
-      <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-[#faf8f5] via-[#faf8f5]/90 via-38% to-transparent lg:block" />
+      {/* Narrow left-side gradient overlay fading completely before white roses, baby, and bunny */}
+      <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-[#faf8f5] from-0% via-[#faf8f5]/95 via-34% to-transparent to-50% lg:block" />
 
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-6 pt-12 pb-6 sm:pt-16 lg:py-20">
-        <div className="max-w-xl lg:max-w-[46%]">
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/60 bg-white px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#3f5246] shadow-xs">
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-8 lg:py-10">
+        <div className="max-w-xl lg:max-w-[44%]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/60 bg-white px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#3f5246] shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-[#3f5246]" />
             COCOON BY THE CRAFTERS
           </span>
 
-          <h1 className="mt-6 font-display text-4xl leading-[1.08] font-semibold text-[#2c3530] sm:text-5xl lg:text-6xl">
+          <h1 className="mt-4 font-display text-3xl leading-[1.12] font-semibold text-[#2c3530] sm:text-4xl lg:text-[42px]">
             Maternity, Newborn, Baptism, Holy Communion &amp; Birthday
           </h1>
 
-          <p className="mt-6 max-w-xl text-base leading-relaxed text-[#2c3530]/85 sm:text-lg">
+          <p className="mt-4 max-w-lg text-sm leading-relaxed text-[#2c3530]/85 sm:text-base">
             Serene, heartfelt storytelling for every chapter of your growing family — from the quiet
             glow of motherhood to your child&apos;s first steps and sacred celebrations.
           </p>
 
-          <p className="mt-3 max-w-xl text-sm font-medium text-[#5f7367]">
+          <p className="mt-2 max-w-lg text-xs font-medium text-[#5f7367] sm:text-sm">
             Crafted by The Photocrafters across Kerala, Chennai, Bangalore, Hyderabad, and Mumbai.
           </p>
 
           {/* 6 Quick-Jump Pills */}
-          <div className="mt-8">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5f7367]">
+          <div className="mt-5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#5f7367]">
               Jump to milestone packages
             </div>
-            <div className="mt-3 flex flex-wrap gap-2.5">
+            <div className="mt-2 flex flex-wrap gap-2">
               {COCOON_PACKAGE_TABS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => onJumpToCategory(tab.id)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3f5246]/20 bg-white px-4 py-2 text-xs font-semibold text-[#2c3530] shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#3f5246] hover:bg-[#eef2ef] hover:text-[#3f5246]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3f5246]/20 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#2c3530] shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#3f5246] hover:bg-[#eef2ef] hover:text-[#3f5246]"
                 >
                   <span>{tab.label}</span>
                   {tab.badge && (
@@ -172,16 +172,16 @@ function CocoonHero({
             </div>
           </div>
 
-          <div className="mt-9 flex flex-wrap gap-4">
+          <div className="mt-6 flex flex-wrap gap-3">
             <a
               href="#builder"
-              className="rounded-2xl bg-[#3f5246] px-7 py-4 text-sm font-semibold text-white shadow-lg shadow-[#3f5246]/20 transition-transform hover:scale-[1.02]"
+              className="rounded-2xl bg-[#3f5246] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#3f5246]/20 transition-transform hover:scale-[1.02]"
             >
               Build Your Custom Package →
             </a>
             <a
               href="#packages"
-              className="rounded-2xl border border-[#3f5246]/25 bg-white px-7 py-4 text-sm font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef]"
+              className="rounded-2xl border border-[#3f5246]/25 bg-white px-6 py-3.5 text-sm font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef]"
             >
               View Milestone Packages
             </a>
