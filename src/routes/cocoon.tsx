@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Header, Reviews, Footer } from "./index";
 import {
@@ -221,22 +221,190 @@ function CocoonPackages({
       ? "md:grid-cols-2 xl:grid-cols-4"
       : "md:grid-cols-3";
 
+  const defaultIndex = useMemo(() => {
+    const popularIdx = current.packages.findIndex(
+      (p) =>
+        p.featured ||
+        p.badge?.toLowerCase().includes("popular") ||
+        p.badge?.toLowerCase().includes("best"),
+    );
+    if (popularIdx !== -1) return popularIdx;
+    return current.packages.length >= 3 ? 1 : 0;
+  }, [current]);
+
+  const [activeIndex, setActiveIndex] = useState(defaultIndex);
+  const carouselRef = useRef<HTMLDivElement>(null);
+  const cardRefs = useRef<(HTMLElement | null)[]>([]);
+
+  const scrollToCard = (index: number, behavior: ScrollBehavior = "smooth") => {
+    const container = carouselRef.current;
+    const card = cardRefs.current[index];
+    if (!container || !card) return;
+    const targetLeft =
+      card.offsetLeft - (container.clientWidth - card.offsetWidth) / 2;
+    container.scrollTo({ left: targetLeft, behavior });
+  };
+
+  useEffect(() => {
+    setActiveIndex(defaultIndex);
+    const frameId = requestAnimationFrame(() => {
+      scrollToCard(defaultIndex, "auto");
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [activeTab, defaultIndex]);
+
+  const handleCarouselScroll = () => {
+    const container = carouselRef.current;
+    if (!container) return;
+    const viewportCenter = container.scrollLeft + container.clientWidth / 2;
+    let closestIdx = 0;
+    let closestDist = Number.POSITIVE_INFINITY;
+
+    cardRefs.current.slice(0, current.packages.length).forEach((card, idx) => {
+      if (!card) return;
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const dist = Math.abs(viewportCenter - cardCenter);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closestIdx = idx;
+      }
+    });
+
+    if (closestIdx !== activeIndex) {
+      setActiveIndex(closestIdx);
+    }
+  };
+
+  const renderPackageCard = (
+    pkg: (typeof current.packages)[number],
+    idx: number,
+    isMobileCarousel: boolean,
+  ) => {
+    const isCenter = idx === activeIndex;
+    return (
+      <article
+        key={`${isMobileCarousel ? "mobile" : "desktop"}-${current.id}-${pkg.name}`}
+        ref={
+          isMobileCarousel
+            ? (el) => {
+                cardRefs.current[idx] = el;
+              }
+            : undefined
+        }
+        className={`relative flex flex-col rounded-3xl border p-6 sm:p-7 ${
+          isMobileCarousel
+            ? `w-[78%] shrink-0 snap-center sm:w-[72%] transition-all duration-300 ease-out ${
+                isCenter
+                  ? "scale-100 opacity-100 blur-0 shadow-lg"
+                  : "scale-[0.92] opacity-65 blur-[1.5px]"
+              }`
+            : "transition-all hover:-translate-y-1 hover:shadow-xl"
+        } ${
+          pkg.featured
+            ? "border-[#3f5246] bg-[#3f5246] text-white shadow-lg shadow-[#3f5246]/20"
+            : "border-[#3f5246]/12 bg-white text-[#2c3530]"
+        }`}
+      >
+        {pkg.badge && (
+          <span
+            className={`absolute -top-3 right-6 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-widest ${
+              pkg.featured
+                ? "bg-[#c5b49b] text-[#2c3530]"
+                : "border border-[#c5b49b]/60 bg-[#faf8f5] text-[#3f5246]"
+            }`}
+          >
+            {pkg.badge}
+          </span>
+        )}
+
+        <h3
+          className={`font-display text-xl font-semibold ${
+            pkg.featured ? "text-white" : "text-[#2c3530]"
+          }`}
+        >
+          {pkg.name}
+        </h3>
+
+        <div className="mt-4 sm:mt-5">
+          <div
+            className={`font-display text-3xl font-semibold ${
+              pkg.featured ? "text-white" : "text-[#3f5246]"
+            }`}
+          >
+            {pkg.price}
+          </div>
+        </div>
+
+        <div
+          className={`my-5 h-px w-full sm:my-6 ${
+            pkg.featured ? "bg-white/20" : "bg-[#3f5246]/10"
+          }`}
+        />
+
+        <div className="mb-6">
+          <PackageBlock
+            label="Coverage"
+            items={pkg.coverage}
+            inverted={pkg.featured}
+          />
+          <PackageBlock
+            label="Deliverables"
+            items={pkg.deliverables}
+            inverted={pkg.featured}
+          />
+          <PackageBlock
+            label="Complimentary"
+            items={pkg.complimentary}
+            inverted={pkg.featured}
+          />
+
+          {pkg.footerNote && (
+            <p
+              className={`mt-5 rounded-2xl px-3.5 py-2.5 text-[11px] leading-relaxed ${
+                pkg.featured
+                  ? "bg-white/10 text-white/85"
+                  : "bg-[#faf8f5] text-[#5f7367]"
+              }`}
+            >
+              {pkg.footerNote}
+            </p>
+          )}
+        </div>
+
+        <a
+          href={`https://wa.me/916282075839?text=${encodeURIComponent(
+            `Hello Cocoon by The Crafters! I am interested in the ${current.label} — ${pkg.name} package priced at ${pkg.price}. Can we discuss availability and details?`,
+          )}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`mt-auto w-full rounded-2xl px-5 py-3 text-center text-sm font-semibold transition-colors ${
+            pkg.featured
+              ? "bg-white text-[#3f5246] hover:bg-[#faf8f5]"
+              : "border border-[#3f5246]/25 bg-[#faf8f5] text-[#3f5246] hover:bg-[#eef2ef]"
+          }`}
+        >
+          Enquire →
+        </a>
+      </article>
+    );
+  };
+
   return (
-    <section id="packages" className="mx-auto max-w-7xl px-6 py-24 sm:py-32">
+    <section id="packages" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:py-32">
       <div className="mx-auto max-w-2xl text-center">
         <span className="text-xs font-medium uppercase tracking-[0.22em] text-[#5f7367]">
           Curated collections
         </span>
-        <h2 className="mt-4 font-display text-4xl font-semibold text-[#2c3530] sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl font-semibold text-[#2c3530] sm:mt-4 sm:text-4xl lg:text-5xl">
           Milestone photography packages
         </h2>
-        <p className="mt-4 text-[#2c3530]/70">
+        <p className="mt-3 text-sm text-[#2c3530]/70 sm:mt-4 sm:text-base">
           Select a milestone below to explore transparent collections, or design your own multi-milestone bundle.
         </p>
       </div>
 
       {/* 6 Clean Pill Tabs */}
-      <div className="mt-12 flex flex-wrap justify-center gap-2.5">
+      <div className="mt-8 flex flex-wrap justify-center gap-2 sm:mt-12 sm:gap-2.5">
         {COCOON_PACKAGE_TABS.map((tab) => {
           const isActive = tab.id === activeTab;
           return (
@@ -244,7 +412,7 @@ function CocoonPackages({
               key={tab.id}
               type="button"
               onClick={() => onTabChange(tab.id)}
-              className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-all ${
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all sm:px-5 sm:py-2.5 sm:text-sm ${
                 isActive
                   ? "bg-[#3f5246] text-white shadow-md shadow-[#3f5246]/20"
                   : "border border-[#3f5246]/18 bg-white text-[#2c3530]/80 hover:border-[#3f5246]/45 hover:bg-[#eef2ef]/60"
@@ -267,100 +435,49 @@ function CocoonPackages({
         })}
       </div>
 
-      <p className="mt-5 text-center text-sm text-[#5f7367]">{current.subtitle}</p>
+      <p className="mt-4 text-center text-xs text-[#5f7367] sm:mt-5 sm:text-sm">
+        {current.subtitle}
+      </p>
 
-      <div className={`mt-10 grid gap-6 ${gridColsClass}`}>
-        {current.packages.map((pkg) => (
-          <article
-            key={`${current.id}-${pkg.name}`}
-            className={`relative flex flex-col rounded-3xl border p-7 transition-all hover:-translate-y-1 hover:shadow-xl ${
-              pkg.featured
-                ? "border-[#3f5246] bg-[#3f5246] text-white shadow-lg shadow-[#3f5246]/20"
-                : "border-[#3f5246]/12 bg-white text-[#2c3530]"
-            }`}
-          >
-            {pkg.badge && (
-              <span
-                className={`absolute -top-3 right-6 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-widest ${
-                  pkg.featured
-                    ? "bg-[#c5b49b] text-[#2c3530]"
-                    : "border border-[#c5b49b]/60 bg-[#faf8f5] text-[#3f5246]"
+      {/* Mobile (< md): Center-Focus Carousel with Blurred Side Peeks & Pagination Dots */}
+      <div className="mt-6 -mx-4 md:hidden">
+        <div
+          ref={carouselRef}
+          onScroll={handleCarouselScroll}
+          className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto px-[11%] pt-4 pb-4 sm:px-[14%]"
+        >
+          {current.packages.map((pkg, idx) =>
+            renderPackageCard(pkg, idx, true),
+          )}
+        </div>
+
+        {/* Dynamic Pagination Dots */}
+        <div className="mt-3 flex items-center justify-center gap-2">
+          {current.packages.map((pkg, idx) => {
+            const isActive = idx === activeIndex;
+            return (
+              <button
+                key={`dot-${current.id}-${pkg.name}`}
+                type="button"
+                aria-label={`View ${pkg.name} package`}
+                onClick={() => {
+                  setActiveIndex(idx);
+                  scrollToCard(idx, "smooth");
+                }}
+                className={`h-2 cursor-pointer rounded-full transition-all duration-300 ${
+                  isActive ? "w-6 bg-[#3f5246]" : "w-2 bg-[#3f5246]/25"
                 }`}
-              >
-                {pkg.badge}
-              </span>
-            )}
-
-            <h3
-              className={`font-display text-xl font-semibold ${
-                pkg.featured ? "text-white" : "text-[#2c3530]"
-              }`}
-            >
-              {pkg.name}
-            </h3>
-
-            <div className="mt-5">
-              <div
-                className={`font-display text-3xl font-semibold ${
-                  pkg.featured ? "text-white" : "text-[#3f5246]"
-                }`}
-              >
-                {pkg.price}
-              </div>
-            </div>
-
-            <div
-              className={`my-6 h-px w-full ${
-                pkg.featured ? "bg-white/20" : "bg-[#3f5246]/10"
-              }`}
-            />
-
-            <div className="mb-6">
-              <PackageBlock
-                label="Coverage"
-                items={pkg.coverage}
-                inverted={pkg.featured}
               />
-              <PackageBlock
-                label="Deliverables"
-                items={pkg.deliverables}
-                inverted={pkg.featured}
-              />
-              <PackageBlock
-                label="Complimentary"
-                items={pkg.complimentary}
-                inverted={pkg.featured}
-              />
+            );
+          })}
+        </div>
+      </div>
 
-              {pkg.footerNote && (
-                <p
-                  className={`mt-5 rounded-2xl px-3.5 py-2.5 text-[11px] leading-relaxed ${
-                    pkg.featured
-                      ? "bg-white/10 text-white/85"
-                      : "bg-[#faf8f5] text-[#5f7367]"
-                  }`}
-                >
-                  {pkg.footerNote}
-                </p>
-              )}
-            </div>
-
-            <a
-              href={`https://wa.me/916282075839?text=${encodeURIComponent(
-                `Hello Cocoon by The Crafters! I am interested in the ${current.label} — ${pkg.name} package priced at ${pkg.price}. Can we discuss availability and details?`,
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`mt-auto w-full rounded-2xl px-5 py-3 text-center text-sm font-semibold transition-colors ${
-                pkg.featured
-                  ? "bg-white text-[#3f5246] hover:bg-[#faf8f5]"
-                  : "border border-[#3f5246]/25 bg-[#faf8f5] text-[#3f5246] hover:bg-[#eef2ef]"
-              }`}
-            >
-              Enquire →
-            </a>
-          </article>
-        ))}
+      {/* Desktop (md+): Standard Multi-Column Grid */}
+      <div className={`mt-10 hidden gap-6 md:grid ${gridColsClass}`}>
+        {current.packages.map((pkg, idx) =>
+          renderPackageCard(pkg, idx, false),
+        )}
       </div>
     </section>
   );
@@ -487,33 +604,39 @@ function CocoonGallery() {
     return () => window.removeEventListener("keydown", onKey);
   }, [currentIndex, displayedImages.length]);
 
+  const isMobileCols = numCols === 2;
+  const visibleImages =
+    !isExpanded && isMobileCols ? displayedImages.slice(0, 4) : displayedImages;
+
   const columns: ((typeof displayedImages)[number] & {
     originalIndex: number;
   })[][] = Array.from({ length: numCols }, () => []);
 
-  displayedImages.forEach((item, i) => {
+  visibleImages.forEach((item, i) => {
     columns[i % numCols].push({ ...item, originalIndex: i });
   });
 
-  const shouldCollapse = !isExpanded && displayedImages.length > 6;
+  const shouldCollapse =
+    !isExpanded &&
+    (isMobileCols ? displayedImages.length > 4 : displayedImages.length > 6);
 
   return (
     <section
       ref={galleryRef}
       id="gallery"
-      className="mx-auto max-w-7xl px-6 py-24 sm:py-32"
+      className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:py-32"
     >
       <div className="mx-auto max-w-2xl text-center">
         <span className="text-xs font-medium uppercase tracking-[0.22em] text-[#5f7367]">
           Selected work
         </span>
-        <h2 className="mt-4 font-display text-4xl font-semibold text-[#2c3530] sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl font-semibold text-[#2c3530] sm:mt-4 sm:text-4xl lg:text-5xl">
           Little milestones, treasured forever.
         </h2>
       </div>
 
       {/* Category Filter Pills */}
-      <div className="mt-10 flex flex-wrap justify-center gap-2">
+      <div className="mt-8 flex flex-wrap justify-center gap-2 sm:mt-10">
         {GALLERY_FILTERS.map((cat) => {
           const isActive = cat === filter;
           return (
@@ -521,7 +644,7 @@ function CocoonGallery() {
               key={cat}
               type="button"
               onClick={() => handleFilterChange(cat)}
-              className={`cursor-pointer rounded-full px-4 py-2 text-xs font-semibold transition-all sm:text-sm ${
+              className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all sm:px-4 sm:py-2 sm:text-sm ${
                 isActive
                   ? "bg-[#3f5246] text-white shadow-sm"
                   : "border border-[#3f5246]/18 bg-white text-[#2c3530]/75 hover:border-[#3f5246]/45 hover:bg-[#eef2ef]/60"
@@ -535,21 +658,23 @@ function CocoonGallery() {
 
       {/* Wrapper ensures overflow-hidden when collapsed and flush bottom-0 fade */}
       <div
-        className={`mt-12 ${
+        className={`mt-8 sm:mt-12 ${
           shouldCollapse
-            ? "relative max-h-[800px] overflow-hidden sm:max-h-[1000px]"
+            ? "relative overflow-hidden md:max-h-[800px] lg:max-h-[1000px]"
             : "relative h-auto overflow-hidden"
         }`}
       >
-        <div className="grid grid-cols-2 items-start gap-5 md:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 items-start gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
           {columns.map((col, colIdx) => (
-            <div key={colIdx} className="flex flex-col gap-5">
+            <div key={colIdx} className="flex flex-col gap-3 sm:gap-5">
               {col.map(({ id, img, alt, aspect, originalIndex }) => (
                 <button
                   key={`${filter}-${id}`}
                   type="button"
                   onClick={() => setCurrentIndex(originalIndex)}
-                  className={`block w-full cursor-pointer overflow-hidden rounded-3xl bg-[#eef2ef] transition-transform hover:scale-[1.01] ${aspect}`}
+                  className={`block w-full cursor-pointer overflow-hidden rounded-2xl bg-[#eef2ef] transition-transform hover:scale-[1.01] sm:rounded-3xl ${
+                    !isExpanded && isMobileCols ? "aspect-square" : aspect
+                  }`}
                   aria-label={alt}
                 >
                   <img
@@ -566,7 +691,7 @@ function CocoonGallery() {
         </div>
 
         {shouldCollapse && (
-          <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-10 flex h-44 flex-col items-center justify-end bg-gradient-to-t from-[#faf8f5] via-[#faf8f5]/95 via-55% to-transparent pb-6">
+          <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-10 flex h-28 flex-col items-center justify-end bg-gradient-to-t from-[#faf8f5] via-[#faf8f5]/95 via-55% to-transparent pb-4 md:h-44 md:pb-6">
             <button
               type="button"
               onClick={() => setIsExpanded(true)}
@@ -577,17 +702,20 @@ function CocoonGallery() {
           </div>
         )}
 
-        {isExpanded && displayedImages.length > 6 && (
-          <div className="mt-8 flex justify-center pb-4">
-            <button
-              type="button"
-              onClick={handleViewLess}
-              className="cursor-pointer rounded-full bg-[#3f5246] px-8 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#3f5246]/20 transition-transform hover:scale-105 active:scale-95"
-            >
-              View Less ↑
-            </button>
-          </div>
-        )}
+        {isExpanded &&
+          (isMobileCols
+            ? displayedImages.length > 4
+            : displayedImages.length > 6) && (
+            <div className="mt-8 flex justify-center pb-4">
+              <button
+                type="button"
+                onClick={handleViewLess}
+                className="cursor-pointer rounded-full bg-[#3f5246] px-8 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#3f5246]/20 transition-transform hover:scale-105 active:scale-95"
+              >
+                View Less ↑
+              </button>
+            </div>
+          )}
       </div>
 
       {/* Lightbox */}

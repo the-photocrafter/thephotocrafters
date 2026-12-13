@@ -19,20 +19,67 @@ export function HighlightVideos({
   return (
     <section
       id="films"
-      className="bg-[#eef2ef]/60 py-24 sm:py-32"
+      className="bg-[#eef2ef]/60 py-16 sm:py-24 lg:py-32"
     >
-      <div className="mx-auto max-w-7xl px-6">
+      <div className="mx-auto max-w-7xl px-5 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <span className="text-xs font-medium uppercase tracking-[0.22em] text-[#5f7367]">
             {eyebrow}
           </span>
-          <h2 className="mt-4 font-display text-4xl font-semibold text-[#2c3530] sm:text-5xl">
+          <h2 className="mt-3 font-display text-3xl font-semibold text-[#2c3530] sm:mt-4 sm:text-4xl lg:text-5xl">
             {heading}
           </h2>
-          <p className="mt-4 text-[#2c3530]/70">{subheading}</p>
+          <p className="mt-3 text-sm text-[#2c3530]/70 sm:mt-4 sm:text-base">{subheading}</p>
         </div>
 
-        <div className="mt-14 grid grid-cols-1 gap-6 md:grid-cols-3">
+        {/* Mobile (< md): Compact YouTube App-Style Vertical List */}
+        <div className="mt-8 flex flex-col gap-3.5 md:hidden">
+          {videos.map((video) => (
+            <a
+              key={`mobile-${video.id}`}
+              href={video.youtubeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group flex items-center gap-3.5 rounded-2xl border border-[#3f5246]/12 bg-white p-2.5 shadow-xs transition-all active:scale-[0.99]"
+            >
+              <div className="relative aspect-video w-36 shrink-0 overflow-hidden rounded-xl bg-[#eef2ef] sm:w-40">
+                {video.thumbnail && (
+                  <img
+                    src={video.thumbnail}
+                    alt={video.title}
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                )}
+                <div className="absolute inset-0 bg-black/20" />
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <span className="grid h-8 w-8 place-items-center rounded-full border border-white/30 bg-white/25 text-white backdrop-blur-sm">
+                    <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+                  </span>
+                </div>
+                <span className="absolute right-1.5 bottom-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                  {video.duration}
+                </span>
+              </div>
+
+              <div className="min-w-0 flex-1 py-0.5">
+                <span className="inline-block rounded-full bg-[#eef2ef] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-[#5f7367]">
+                  {video.category}
+                </span>
+                <h3 className="mt-1.5 line-clamp-2 font-display text-sm font-medium leading-snug text-[#2c3530]">
+                  {video.title}
+                </h3>
+                <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#3f5246]">
+                  Watch on YouTube <span aria-hidden="true">→</span>
+                </span>
+              </div>
+            </a>
+          ))}
+        </div>
+
+        {/* Desktop (md+): 3-Column Grid */}
+        <div className="mt-14 hidden grid-cols-1 gap-6 md:grid md:grid-cols-3">
           {videos.map((video) => (
             <a
               key={video.id}

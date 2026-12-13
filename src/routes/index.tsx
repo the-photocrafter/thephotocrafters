@@ -1855,7 +1855,39 @@ export function Reviews({ variant = "weddings" }: { variant?: "weddings" | "coco
           Tap any card to read all reviews.
         </p>
       </div>
-      <div className="mt-14 block">
+      {/* Mobile (< md) on Cocoon: compact horizontal swipe row */}
+      {isCocoon && (
+        <div className="mt-10 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-5 pb-2 no-scrollbar md:hidden">
+          {REVIEWS.map((r, i) => (
+            <a
+              key={`mobile-${i}`}
+              href="https://www.google.com/search?sca_esv=641454aca0393425&hl=en-IN&sxsrf=APpeQnvSdgLEuL-KA75xl4NQmK7NPJAgAw:1784228635286&kgmid=/g/11wbjsq3xn&q=The+Photocrafters+weddings+%26+Events&shem=epsd1,ltae,rimspwouoe&shndl=30&source=sh/x/loc/act/m1/3&kgs=70ce021c9d4deefa&utm_source=epsd1,ltae,rimspwouoe,sh/x/loc/act/m1/3#mpd=~11439739493251826943/customers/reviews&lrd=0x3b08839be9ec0819:0x1308efa187c4a0c7,1"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block w-[80vw] max-w-[300px] shrink-0 snap-center rounded-2xl border border-[#3f5246]/12 bg-white p-4 text-left no-underline shadow-sm"
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#eef2ef] font-display text-xs font-semibold text-[#3f5246]">
+                  {r.name[0].toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold text-[#2c3530]">{r.name}</div>
+                  <div className="flex gap-0.5 text-xs text-[#f4b400]" aria-label="5 stars">
+                    {"★★★★★".split("").map((s, k) => (
+                      <span key={k}>{s}</span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <p className="mt-3 line-clamp-5 text-xs leading-relaxed text-[#2c3530]/75">
+                &quot;{r.text}&quot;
+              </p>
+            </a>
+          ))}
+        </div>
+      )}
+
+      <div className={`mt-14 ${isCocoon ? "hidden md:block" : "block"}`}>
         <div className="group relative">
           <div
             className={`pointer-events-none absolute inset-y-0 left-0 z-10 w-24 bg-gradient-to-r to-transparent ${
@@ -2000,7 +2032,7 @@ export function Footer({ variant = "weddings" }: { variant?: "weddings" | "cocoo
       id="contact"
       className={`border-t ${
         isCocoon
-          ? "border-[#3f5246]/12 bg-[#faf8f5]"
+          ? "border-[#3f5246]/12 bg-[#faf8f5] pb-20 lg:pb-0"
           : "border-[color:var(--olive)]/10 bg-white"
       }`}
     >

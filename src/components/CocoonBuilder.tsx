@@ -470,36 +470,36 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
   );
 
   return (
-    <section id="builder" className="bg-[#eef2ef]/65 py-24 sm:py-32">
-      <div className="mx-auto max-w-6xl px-6">
+    <section id="builder" className="bg-[#eef2ef]/65 py-16 sm:py-24 lg:py-32">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <span className="text-xs font-medium uppercase tracking-[0.22em] text-[#5f7367]">
             Design your milestones
           </span>
-          <h2 className="mt-4 font-display text-4xl font-semibold text-[#2c3530] sm:text-5xl">
+          <h2 className="mt-3 font-display text-3xl font-semibold text-[#2c3530] sm:mt-4 sm:text-4xl lg:text-5xl">
             Build your custom milestone package
           </h2>
-          <p className="mt-4 text-[#2c3530]/70">
+          <p className="mt-3 text-sm text-[#2c3530]/70 sm:mt-4 sm:text-base">
             Select one or multiple milestones and combine films, albums, and add-ons into one seamless quote.
           </p>
         </div>
 
-        <div className="mt-14 grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="mt-10 grid grid-cols-1 gap-4 sm:mt-14 sm:gap-8 lg:grid-cols-12">
           {/* Left Column */}
-          <div className="space-y-6 lg:col-span-8">
+          <div className="space-y-3 sm:space-y-6 lg:col-span-8">
             {/* Step 1: 5 Multi-Select Milestone Checkboxes */}
-            <div className="rounded-3xl border border-[#3f5246]/12 bg-white p-6 sm:p-8">
+            <div className="rounded-2xl border border-[#3f5246]/12 bg-white p-4 sm:rounded-3xl sm:p-8">
               <StepHeader n={1} title="Select your milestones" />
               <p className="mt-2 text-xs text-[#2c3530]/60">
                 Choose one milestone or bundle multiple chapters together for automatic combo savings.
               </p>
-              <div className="mt-5 flex flex-wrap gap-3">
+              <div className="mt-4 flex flex-wrap gap-2 sm:mt-5 sm:gap-3">
                 {MILESTONE_ORDER.map((m) => {
                   const checked = selectedMilestones.includes(m);
                   return (
                     <label
                       key={m}
-                      className={`inline-flex cursor-pointer items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-semibold whitespace-nowrap transition-all ${
+                      className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-all sm:gap-2.5 sm:rounded-2xl sm:px-4 sm:py-3 sm:text-sm ${
                         checked
                           ? "border-[#3f5246] bg-[#3f5246] text-white shadow-sm"
                           : "border-[#3f5246]/20 bg-[#faf8f5] text-[#2c3530]/85 hover:border-[#3f5246]/45"
@@ -533,7 +533,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                 return (
                   <div
                     key={m}
-                    className="rounded-3xl border border-[#3f5246]/12 bg-white p-6 sm:p-8"
+                    className="rounded-2xl border border-[#3f5246]/12 bg-white p-4 sm:rounded-3xl sm:p-8"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <StepHeader n={stepNum} title={`${m} Session Coverage`} />
@@ -597,7 +597,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
               return (
                 <div
                   key={m}
-                  className="rounded-3xl border border-[#3f5246]/12 bg-white p-6 sm:p-8"
+                  className="rounded-2xl border border-[#3f5246]/12 bg-white p-4 sm:rounded-3xl sm:p-8"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <StepHeader n={stepNum} title={`${m} Event Coverage`} />
@@ -675,7 +675,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
             })}
 
             {/* Deliverables Section */}
-            <div className="rounded-3xl border border-[#3f5246]/12 bg-white p-6 sm:p-8">
+            <div className="rounded-2xl border border-[#3f5246]/12 bg-white p-4 sm:rounded-3xl sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <StepHeader
                   n={selectedMilestones.length + 2}
@@ -763,7 +763,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
             </div>
 
             {/* Paid Add-Ons Section */}
-            <div className="rounded-3xl border border-[#3f5246]/12 bg-white p-6 sm:p-8">
+            <div className="rounded-2xl border border-[#3f5246]/12 bg-white p-4 sm:rounded-3xl sm:p-8">
               <StepHeader
                 n={selectedMilestones.length + 3}
                 title="Paid Add-Ons"
@@ -833,9 +833,9 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
           </div>
 
           {/* Right Column: Sticky Summary */}
-          <div className="lg:col-span-4">
+          <div id="cocoon-summary-card" className="scroll-mt-24 lg:col-span-4">
             <div className="sticky top-24 space-y-6">
-              <div className="rounded-3xl border border-[#3f5246]/12 bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-[#3f5246]/12 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-6">
                 <h3 className="border-b border-[#3f5246]/10 pb-3 font-display text-lg font-semibold text-[#2c3530]">
                   Your Custom Package
                 </h3>
@@ -939,13 +939,22 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
 
                     <div className="border-t border-[#3f5246]/10 pt-4">
                       {isQuoteCalculated ? (
-                        <div className="flex items-baseline justify-between">
-                          <span className="text-sm font-semibold text-[#2c3530]/75">
-                            Total:
-                          </span>
-                          <span className="font-display text-2xl font-bold text-[#3f5246] sm:text-3xl">
-                            ₹{total.toLocaleString("en-IN")}
-                          </span>
+                        <div className="space-y-3">
+                          <div className="flex items-baseline justify-between">
+                            <span className="text-sm font-semibold text-[#2c3530]/75">
+                              Total:
+                            </span>
+                            <span className="font-display text-2xl font-bold text-[#3f5246] sm:text-3xl">
+                              ₹{total.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleSendQuote}
+                            className="w-full cursor-pointer rounded-2xl bg-[#3f5246] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-transform hover:scale-[1.01] lg:hidden"
+                          >
+                            Book / Send Quote on WhatsApp →
+                          </button>
                         </div>
                       ) : (
                         <div className="py-1 text-center text-sm italic text-[#2c3530]/50">
@@ -960,8 +969,8 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
           </div>
         </div>
 
-        {/* Sticky Bottom Quote Bar */}
-        <div className="sticky bottom-4 z-30 mt-10">
+        {/* Desktop Sticky Bottom Quote Bar */}
+        <div className="sticky bottom-4 z-30 mt-10 hidden lg:block">
           <div className="mx-auto flex flex-col items-center justify-between gap-4 rounded-3xl border border-[#3f5246]/15 bg-white/95 p-6 shadow-2xl shadow-[#3f5246]/10 backdrop-blur-md sm:flex-row sm:p-7">
             <div>
               <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#5f7367]">
@@ -1006,6 +1015,30 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
           </div>
         </div>
       </div>
+
+      {/* Mobile Compact Fixed Sticky Bottom Quote Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-black/10 bg-[#faf8f5]/95 px-4 py-3 backdrop-blur-md lg:hidden">
+        <div className="min-w-0">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5f7367]">
+            Estimated Total
+          </div>
+          <div className="font-display text-lg font-bold text-[#3f5246]">
+            {hasService ? `₹${total.toLocaleString("en-IN")}` : "₹0"}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (hasService) setIsQuoteCalculated(true);
+            document
+              .getElementById("cocoon-summary-card")
+              ?.scrollIntoView({ behavior: "smooth" });
+          }}
+          className="shrink-0 cursor-pointer rounded-xl bg-[#3f5246] px-4 py-2.5 text-xs font-semibold text-white shadow-sm"
+        >
+          View Summary / Book
+        </button>
+      </div>
     </section>
   );
 }
@@ -1039,7 +1072,7 @@ function CounterItem({
   const active = count > 0 && !disabled;
   return (
     <div
-      className={`rounded-2xl border p-4 transition-all ${
+      className={`rounded-2xl border p-3 transition-all sm:p-4 ${
         disabled
           ? "border-[#2c3530]/10 bg-[#faf8f5] opacity-60"
           : active
