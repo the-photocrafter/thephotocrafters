@@ -128,7 +128,20 @@ function CocoonHero({
       {/* Seamless 4-stop left-to-right gradient mask melting ivory into photo */}
       <div className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(to_right,#faf8f5_0%,rgba(250,248,245,0.95)_30%,rgba(250,248,245,0.6)_42%,transparent_55%)] lg:block" />
 
-      <div className="relative z-10 w-full px-5 pt-6 pb-4 lg:px-12 lg:py-12">
+      {/* Mobile (< lg): hero image rendered first at top with smooth bottom ivory fade */}
+      {heroCocoonImage && (
+        <div className="relative w-full lg:hidden">
+          <img
+            src={heroCocoonImage}
+            alt="Newborn baby wrapped in olive knit blanket with white roses and bunny — Cocoon by The Crafters"
+            className="block aspect-[4/3] w-full object-cover object-[70%_center]"
+            decoding="async"
+          />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#faf8f5] via-[#faf8f5]/85 via-25% to-transparent" />
+        </div>
+      )}
+
+      <div className="relative z-10 -mt-6 w-full px-5 pb-10 lg:mt-0 lg:px-12 lg:py-12">
         <div className="max-w-xl lg:max-w-[44%]">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/60 bg-white px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#3f5246] shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-[#3f5246]" />
@@ -188,19 +201,6 @@ function CocoonHero({
           </div>
         </div>
       </div>
-
-      {/* Mobile (< lg): edge-to-edge full-bleed hero image with top ivory blend */}
-      {heroCocoonImage && (
-        <div className="relative w-full lg:hidden">
-          <img
-            src={heroCocoonImage}
-            alt="Newborn baby wrapped in olive knit blanket with white roses and bunny — Cocoon by The Crafters"
-            className="block aspect-[4/3] w-full object-cover object-[72%_center]"
-            decoding="async"
-          />
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#faf8f5] via-[#faf8f5]/40 via-25% to-transparent" />
-        </div>
-      )}
     </section>
   );
 }

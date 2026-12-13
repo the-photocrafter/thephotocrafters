@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import logoAsset from "@/assets/logo.png";
+import cocoonLogoAsset from "@/assets/cocoon/cocoon-logo.png";
 import { cocoonByCategory } from "@/data/cocoonAssets";
 import g1 from "@/assets/gallery/1.jpg";
 import g2 from "@/assets/gallery/2 (1).jpg";
@@ -134,19 +135,26 @@ export function Header({ variant = "weddings" }: { variant?: "weddings" | "cocoo
           to={isCocoon ? "/cocoon" : "/"}
           className="flex min-w-0 items-center gap-2 sm:gap-3"
         >
-          <img
-            src={logoAsset}
-            alt="The Photocrafters Logo"
-            className="h-8 w-8 shrink-0 object-contain sm:h-10 sm:w-10"
-            decoding="async"
-          />
-          <span
-            className={`truncate font-display text-sm font-semibold tracking-wide sm:text-base lg:text-lg ${
-              isCocoon ? "text-[#3f5246]" : "text-[color:var(--olive)]"
-            }`}
-          >
-            {isCocoon ? "cocoon by the crafters" : "the photocrafters"}
-          </span>
+          {isCocoon ? (
+            <img
+              src={cocoonLogoAsset}
+              alt="Cocoon by The Crafters"
+              className="h-9 w-auto object-contain sm:h-11"
+              decoding="async"
+            />
+          ) : (
+            <>
+              <img
+                src={logoAsset}
+                alt="The Photocrafters Logo"
+                className="h-8 w-8 shrink-0 object-contain sm:h-10 sm:w-10"
+                decoding="async"
+              />
+              <span className="truncate font-display text-sm font-semibold tracking-wide text-[color:var(--olive)] sm:text-base lg:text-lg">
+                the photocrafters
+              </span>
+            </>
+          )}
         </Link>
 
         <nav className={`hidden items-center gap-6 lg:flex ${isCocoon ? "ml-auto" : ""}`}>
@@ -2000,20 +2008,28 @@ export function Footer({ variant = "weddings" }: { variant?: "weddings" | "cocoo
         <div className="grid gap-14 lg:grid-cols-2">
           <div>
             <div className="flex items-center gap-3">
-              <img
-                src={logoAsset}
-                alt="The Photocrafters Logo"
-                className="h-12 w-12 object-contain"
-                loading="lazy"
-                decoding="async"
-              />
-              <span
-                className={`font-display text-2xl font-semibold ${
-                  isCocoon ? "text-[#3f5246]" : "text-[color:var(--olive)]"
-                }`}
-              >
-                {isCocoon ? "cocoon by the crafters" : "the photocrafters"}
-              </span>
+              {isCocoon ? (
+                <img
+                  src={cocoonLogoAsset}
+                  alt="Cocoon by The Crafters"
+                  className="h-12 w-auto object-contain"
+                  loading="lazy"
+                  decoding="async"
+                />
+              ) : (
+                <>
+                  <img
+                    src={logoAsset}
+                    alt="The Photocrafters Logo"
+                    className="h-12 w-12 object-contain"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <span className="font-display text-2xl font-semibold text-[color:var(--olive)]">
+                    the photocrafters
+                  </span>
+                </>
+              )}
             </div>
             <p
               className={`mt-5 max-w-md text-sm leading-relaxed ${
@@ -2177,10 +2193,14 @@ export function CocoonSwitcherBanner() {
             </div>
           )}
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eef2ef] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#3f5246]">
-              Cocoon by The Crafters
-            </span>
-            <h2 className="mt-2 font-display text-xl font-semibold text-[#2c3530] sm:text-2xl">
+            <img
+              src={cocoonLogoAsset}
+              alt="Cocoon by The Crafters"
+              className="h-10 w-auto object-contain sm:h-12"
+              loading="lazy"
+              decoding="async"
+            />
+            <h2 className="mt-3 font-display text-xl font-semibold text-[#2c3530] sm:text-2xl">
               Maternity, Newborn, Baptism, Holy Communion &amp; Birthday
             </h2>
             <p className="mt-1 text-xs text-[#5f7367] sm:text-sm">
