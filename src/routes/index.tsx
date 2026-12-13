@@ -113,31 +113,35 @@ const COCOON_NAV = [
 export function Header({ variant = "weddings" }: { variant?: "weddings" | "cocoon" }) {
   const isCocoon = variant === "cocoon";
   const navItems = isCocoon ? COCOON_NAV : NAV;
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
     <header
       className={
         isCocoon
-          ? "sticky top-0 z-50 border-b border-black/5 bg-[#faf8f5]/80 backdrop-blur-md"
-          : "glass sticky top-0 z-50"
+          ? "sticky top-0 z-50 w-full max-w-[100vw] overflow-x-clip border-b border-black/5 bg-[#faf8f5]/80 backdrop-blur-md"
+          : "glass sticky top-0 z-50 w-full max-w-[100vw] overflow-x-clip"
       }
     >
       <div
         className={
           isCocoon
-            ? "flex w-full items-center justify-between gap-3 px-6 py-4 lg:px-12"
-            : "mx-auto flex max-w-7xl items-center justify-between gap-3 px-6 py-4"
+            ? "flex w-full max-w-[100vw] items-center justify-between gap-2 px-4 py-3 lg:px-12 lg:py-4"
+            : "mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6 lg:py-4"
         }
       >
-        <Link to={isCocoon ? "/cocoon" : "/"} className="flex shrink-0 items-center gap-3">
+        <Link
+          to={isCocoon ? "/cocoon" : "/"}
+          className="flex min-w-0 items-center gap-2 sm:gap-3"
+        >
           <img
             src={logoAsset}
             alt="The Photocrafters Logo"
-            className="h-10 w-10 object-contain"
+            className="h-8 w-8 shrink-0 object-contain sm:h-10 sm:w-10"
             decoding="async"
           />
           <span
-            className={`font-display text-lg font-semibold tracking-wide ${
+            className={`truncate font-display text-sm font-semibold tracking-wide sm:text-base lg:text-lg ${
               isCocoon ? "text-[#3f5246]" : "text-[color:var(--olive)]"
             }`}
           >
@@ -201,43 +205,73 @@ export function Header({ variant = "weddings" }: { variant?: "weddings" | "cocoo
           )}
         </nav>
 
-        <div className="flex items-center gap-2 lg:hidden">
-          {isCocoon && (
-            <a
-              href="https://www.instagram.com/thecocoo.n/"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Cocoon Instagram @thecocoo.n"
-              className="grid h-9 w-9 place-items-center rounded-xl border border-[#3f5246]/20 bg-white text-[#3f5246]"
-            >
-              <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4">
-                <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="1.8" />
-                <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
-                <circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" />
-              </svg>
-            </a>
-          )}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:hidden">
           <Link
             to={isCocoon ? "/" : "/cocoon"}
             className={
               isCocoon
-                ? "rounded-xl border border-[#3f5246]/25 bg-white px-3 py-2 text-xs font-semibold text-[#3f5246]"
-                : "inline-flex items-center gap-1.5 rounded-full border border-[#c5b49b]/70 bg-[#eef2ef] px-3 py-1.5 text-xs font-semibold text-[#3f5246]"
+                ? "rounded-full border border-[#3f5246]/25 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#3f5246] sm:px-3"
+                : "inline-flex items-center rounded-full border border-[#c5b49b]/70 bg-[#eef2ef] px-2.5 py-1.5 text-[11px] font-semibold text-[#3f5246] sm:px-3"
             }
           >
-            {isCocoon ? "Weddings" : "Cocoon · Milestones"}
+            {isCocoon ? "Weddings" : "Cocoon"}
           </Link>
           <Link
             to={isCocoon ? "/cocoon" : "/packages"}
             hash="builder"
-            className={`rounded-2xl px-4 py-2 text-xs font-semibold text-white shadow-sm transition-transform hover:scale-[1.02] sm:px-5 sm:py-2.5 sm:text-sm ${
+            className={`rounded-full px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition-transform hover:scale-[1.02] sm:px-4 sm:py-2 sm:text-xs ${
               isCocoon ? "bg-[#3f5246]" : "bg-[color:var(--olive)]"
             }`}
           >
             Quote
           </Link>
+          {isCocoon && (
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              className="grid h-8 w-8 cursor-pointer place-items-center rounded-full border border-[#3f5246]/20 bg-white text-[#3f5246]"
+            >
+              {mobileMenuOpen ? (
+                <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M4 12h16M4 17h16" />
+                </svg>
+              )}
+            </button>
+          )}
         </div>
       </div>
+
+      {isCocoon && mobileMenuOpen && (
+        <div className="border-t border-black/5 bg-[#faf8f5]/95 px-4 py-3 backdrop-blur-md lg:hidden">
+          <div className="flex flex-wrap items-center gap-2">
+            {navItems.map((n) => (
+              <Link
+                key={n.label}
+                to={n.to}
+                hash={n.hash}
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-full border border-[#3f5246]/15 bg-white px-3 py-1.5 text-xs font-medium text-[#2c3530] hover:border-[#3f5246]/40 hover:text-[#3f5246]"
+              >
+                {n.label}
+              </Link>
+            ))}
+            <a
+              href="https://www.instagram.com/thecocoo.n/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#c5b49b]/60 bg-[#eef2ef] px-3 py-1.5 text-xs font-semibold text-[#3f5246]"
+            >
+              <span>@thecocoo.n</span>
+            </a>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
