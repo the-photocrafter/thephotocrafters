@@ -113,22 +113,22 @@ function CocoonHero({
   return (
     <section
       id="home"
-      className="relative w-full overflow-hidden bg-[#faf8f5] lg:flex lg:h-[560px] lg:items-center xl:h-[600px]"
+      className="relative w-full overflow-hidden bg-[#faf8f5] lg:flex lg:min-h-[calc(100vh-72px)] lg:items-center"
     >
-      {/* Desktop right-aligned 3:2 landscape image (prevents vertical zoom/top-cropping) */}
+      {/* Desktop full-bleed hero image (zero vertical seam) */}
       {heroCocoonImage && (
         <img
           src={heroCocoonImage}
           alt="Newborn baby wrapped in olive knit blanket with white roses and bunny — Cocoon by The Crafters"
-          className="pointer-events-none hidden lg:block lg:absolute lg:top-0 lg:right-0 lg:h-full lg:w-[68%] lg:object-cover lg:object-right"
+          className="pointer-events-none hidden lg:block lg:absolute lg:inset-0 lg:h-full lg:w-full lg:object-cover lg:object-right"
           decoding="async"
         />
       )}
 
-      {/* Narrow left-side gradient overlay fading completely before white roses, baby, and bunny */}
-      <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-[#faf8f5] from-0% via-[#faf8f5]/95 via-34% to-transparent to-50% lg:block" />
+      {/* Seamless 4-stop left-to-right gradient mask melting ivory into photo */}
+      <div className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(to_right,#faf8f5_0%,rgba(250,248,245,0.95)_30%,rgba(250,248,245,0.6)_42%,transparent_55%)] lg:block" />
 
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-8 lg:py-10">
+      <div className="relative z-10 w-full px-6 py-8 lg:px-12 lg:py-12">
         <div className="max-w-xl lg:max-w-[44%]">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/60 bg-white px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#3f5246] shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-[#3f5246]" />

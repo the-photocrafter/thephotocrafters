@@ -116,11 +116,19 @@ export function Header({ variant = "weddings" }: { variant?: "weddings" | "cocoo
 
   return (
     <header
-      className={`glass sticky top-0 z-50 ${
-        isCocoon ? "border-b border-[#3f5246]/10 bg-[#faf8f5]/85" : ""
-      }`}
+      className={
+        isCocoon
+          ? "sticky top-0 z-50 border-b border-black/5 bg-[#faf8f5]/80 backdrop-blur-md"
+          : "glass sticky top-0 z-50"
+      }
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-6 py-4">
+      <div
+        className={
+          isCocoon
+            ? "flex w-full items-center justify-between gap-3 px-6 py-4 lg:px-12"
+            : "mx-auto flex max-w-7xl items-center justify-between gap-3 px-6 py-4"
+        }
+      >
         <Link to={isCocoon ? "/cocoon" : "/"} className="flex shrink-0 items-center gap-3">
           <img
             src={logoAsset}
@@ -137,7 +145,7 @@ export function Header({ variant = "weddings" }: { variant?: "weddings" | "cocoo
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-6 lg:flex">
+        <nav className={`hidden items-center gap-6 lg:flex ${isCocoon ? "ml-auto" : ""}`}>
           {navItems.map((n) => {
             if (!isCocoon && n.label === "Cocoon") {
               return (
