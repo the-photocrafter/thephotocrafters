@@ -240,18 +240,26 @@ function CocoonPackages({
     const container = carouselRef.current;
     const card = cardRefs.current[index];
     if (!container || !card) return;
-    const targetLeft =
-      card.offsetLeft - (container.clientWidth - card.offsetWidth) / 2;
-    container.scrollTo({ left: targetLeft, behavior });
+    const targetLeft = Math.max(
+      0,
+      card.offsetLeft - (container.clientWidth - card.offsetWidth) / 2,
+    );
+    if (behavior === "auto") {
+      container.scrollLeft = targetLeft;
+    } else {
+      container.scrollTo({ left: targetLeft, behavior });
+    }
   };
 
   useEffect(() => {
+    cardRefs.current = cardRefs.current.slice(0, current.packages.length);
     setActiveIndex(defaultIndex);
+    scrollToCard(defaultIndex, "auto");
     const frameId = requestAnimationFrame(() => {
       scrollToCard(defaultIndex, "auto");
     });
     return () => cancelAnimationFrame(frameId);
-  }, [activeTab, defaultIndex]);
+  }, [activeTab, defaultIndex, current.packages.length]);
 
   const handleCarouselScroll = () => {
     const container = carouselRef.current;
@@ -291,14 +299,14 @@ function CocoonPackages({
               }
             : undefined
         }
-        className={`relative flex flex-col rounded-3xl border p-6 sm:p-7 ${
+        className={`relative flex flex-col rounded-3xl border ${
           isMobileCarousel
-            ? `w-[78%] shrink-0 snap-center sm:w-[72%] transition-all duration-300 ease-out ${
+            ? `p-5 w-[78%] shrink-0 snap-center sm:w-[72%] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] after:pointer-events-none after:absolute after:inset-0 after:rounded-3xl after:bg-[#faf8f5]/25 after:transition-opacity after:duration-500 ${
                 isCenter
-                  ? "scale-100 opacity-100 blur-0 shadow-lg"
-                  : "scale-[0.92] opacity-65 blur-[1.5px]"
+                  ? "z-10 scale-100 opacity-100 blur-0 shadow-[0_20px_50px_rgba(63,82,70,0.14)] after:opacity-0"
+                  : "z-0 scale-[0.88] opacity-55 blur-[1px] after:opacity-100"
               }`
-            : "transition-all hover:-translate-y-1 hover:shadow-xl"
+            : "p-6 sm:p-7 transition-all hover:-translate-y-1 hover:shadow-xl"
         } ${
           pkg.featured
             ? "border-[#3f5246] bg-[#3f5246] text-white shadow-lg shadow-[#3f5246]/20"
@@ -307,7 +315,7 @@ function CocoonPackages({
       >
         {pkg.badge && (
           <span
-            className={`absolute -top-3 right-6 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-widest ${
+            className={`absolute -top-3 right-6 z-20 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-widest ${
               pkg.featured
                 ? "bg-[#c5b49b] text-[#2c3530]"
                 : "border border-[#c5b49b]/60 bg-[#faf8f5] text-[#3f5246]"
@@ -318,16 +326,16 @@ function CocoonPackages({
         )}
 
         <h3
-          className={`font-display text-xl font-semibold ${
-            pkg.featured ? "text-white" : "text-[#2c3530]"
-          }`}
+          className={`font-display font-semibold ${
+            isMobileCarousel ? "mb-1 text-lg" : "text-xl"
+          } ${pkg.featured ? "text-white" : "text-[#2c3530]"}`}
         >
           {pkg.name}
         </h3>
 
-        <div className="mt-4 sm:mt-5">
+        <div className={isMobileCarousel ? "mb-3" : "mt-4 sm:mt-5"}>
           <div
-            className={`font-display text-3xl font-semibold ${
+            className={`font-display text-2xl font-semibold sm:text-3xl ${
               pkg.featured ? "text-white" : "text-[#3f5246]"
             }`}
           >
@@ -336,31 +344,38 @@ function CocoonPackages({
         </div>
 
         <div
-          className={`my-5 h-px w-full sm:my-6 ${
-            pkg.featured ? "bg-white/20" : "bg-[#3f5246]/10"
-          }`}
+          className={`h-px w-full ${
+            isMobileCarousel ? "my-3" : "my-5 sm:my-6"
+          } ${pkg.featured ? "bg-white/20" : "bg-[#3f5246]/10"}`}
         />
 
-        <div className="mb-6">
+        <div className={isMobileCarousel ? "mb-4" : "mb-6"}>
           <PackageBlock
             label="Coverage"
             items={pkg.coverage}
             inverted={pkg.featured}
+            compact={isMobileCarousel}
           />
           <PackageBlock
             label="Deliverables"
             items={pkg.deliverables}
             inverted={pkg.featured}
+            compact={isMobileCarousel}
           />
           <PackageBlock
             label="Complimentary"
             items={pkg.complimentary}
             inverted={pkg.featured}
+            compact={isMobileCarousel}
           />
 
           {pkg.footerNote && (
             <p
-              className={`mt-5 rounded-2xl px-3.5 py-2.5 text-[11px] leading-relaxed ${
+              className={`${
+                isMobileCarousel
+                  ? "mt-3 rounded-xl px-3 py-2 text-[11px] leading-snug"
+                  : "mt-5 rounded-2xl px-3.5 py-2.5 text-[11px] leading-relaxed"
+              } ${
                 pkg.featured
                   ? "bg-white/10 text-white/85"
                   : "bg-[#faf8f5] text-[#5f7367]"
@@ -377,7 +392,9 @@ function CocoonPackages({
           )}`}
           target="_blank"
           rel="noopener noreferrer"
-          className={`mt-auto w-full rounded-2xl px-5 py-3 text-center text-sm font-semibold transition-colors ${
+          className={`mt-auto w-full rounded-2xl px-5 text-center text-sm font-semibold transition-colors ${
+            isMobileCarousel ? "py-2.5" : "py-3"
+          } ${
             pkg.featured
               ? "bg-white text-[#3f5246] hover:bg-[#faf8f5]"
               : "border border-[#3f5246]/25 bg-[#faf8f5] text-[#3f5246] hover:bg-[#eef2ef]"
@@ -440,11 +457,11 @@ function CocoonPackages({
       </p>
 
       {/* Mobile (< md): Center-Focus Carousel with Blurred Side Peeks & Pagination Dots */}
-      <div className="mt-6 -mx-4 md:hidden">
+      <div className="mt-5 -mx-4 md:hidden">
         <div
           ref={carouselRef}
           onScroll={handleCarouselScroll}
-          className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto px-[11%] pt-4 pb-4 sm:px-[14%]"
+          className="no-scrollbar relative flex snap-x snap-mandatory gap-4 overflow-x-auto px-[11%] pt-5 pb-6 sm:px-[14%]"
         >
           {current.packages.map((pkg, idx) =>
             renderPackageCard(pkg, idx, true),
@@ -487,13 +504,15 @@ function PackageBlock({
   label,
   items,
   inverted,
+  compact,
 }: {
   label: string;
   items: string[];
   inverted?: boolean;
+  compact?: boolean;
 }) {
   return (
-    <div className="mt-4">
+    <div className={compact ? "mt-2.5" : "mt-4"}>
       <div
         className={`text-[10px] font-semibold uppercase tracking-[0.18em] ${
           inverted ? "text-white/65" : "text-[#5f7367]"
@@ -501,13 +520,13 @@ function PackageBlock({
       >
         {label}
       </div>
-      <ul className="mt-2 space-y-1.5">
+      <ul className={`${compact ? "mt-1" : "mt-2"} space-y-1.5`}>
         {items.map((item) => (
           <li
             key={item}
-            className={`flex gap-2 text-xs leading-relaxed ${
-              inverted ? "text-white/90" : "text-[#2c3530]/80"
-            }`}
+            className={`flex gap-2 ${
+              compact ? "text-[13px] leading-snug" : "text-xs leading-relaxed"
+            } ${inverted ? "text-white/90" : "text-[#2c3530]/80"}`}
           >
             <span className={inverted ? "text-[#c5b49b]" : "text-[#3f5246]"}>
               ◆

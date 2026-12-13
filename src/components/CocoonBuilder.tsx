@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export type MilestoneId =
   | "Maternity"
@@ -125,6 +125,22 @@ export function CocoonBuilder() {
   });
 
   const [isQuoteCalculated, setIsQuoteCalculated] = useState(false);
+  const [hasCalculatedOnce, setHasCalculatedOnce] = useState(false);
+  const [isCalculatorInView, setIsCalculatorInView] = useState(false);
+  const calculatorRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const el = calculatorRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsCalculatorInView(entry.isIntersecting);
+      },
+      { threshold: 0, rootMargin: "-72px 0px -80px 0px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const hasSelectedEvent =
     selectedMilestones.includes("Baptism") ||
@@ -209,6 +225,7 @@ export function CocoonBuilder() {
   const {
     total,
     hasService,
+    selectedItemCount,
     coverageGroups,
     deliverableLines,
     addonLines,
@@ -216,6 +233,7 @@ export function CocoonBuilder() {
   } = useMemo(() => {
     let baseSum = 0;
     let hasAnyService = false;
+    let itemCount = 0;
     let qualifiedSessions = 0;
     let qualifiedEvents = 0;
     let hasUnqualifiedEventService = false;
@@ -230,6 +248,7 @@ export function CocoonBuilder() {
 
         if (s.photo > 0) {
           hasAnyService = true;
+          itemCount += s.photo;
           qualifiedSessions += 1;
           baseSum += s.photo * RATES.session.photo;
           const themeText =
@@ -244,12 +263,14 @@ export function CocoonBuilder() {
 
         if (s.video > 0) {
           hasAnyService = true;
+          itemCount += s.video;
           baseSum += s.video * RATES.session.video;
           lines.push(`${s.video}× Videography`);
         }
 
         if (s.video > 0 && s.reel > 0) {
           hasAnyService = true;
+          itemCount += s.reel;
           baseSum += s.reel * RATES.session.reel;
           delivLines.push(`${s.reel}× ${m} Social Reel`);
         }
@@ -266,6 +287,7 @@ export function CocoonBuilder() {
 
         if (ev.photo > 0) {
           eventHadAny = true;
+          itemCount += ev.photo;
           const photoRate = ev.prePostShoot
             ? RATES.event.photoWithPrePost
             : RATES.event.photoBase;
@@ -275,36 +297,42 @@ export function CocoonBuilder() {
 
         if (ev.video > 0) {
           eventHadAny = true;
+          itemCount += ev.video;
           baseSum += ev.video * RATES.event.video;
           lines.push(`${ev.video}× Videography`);
         }
 
         if (ev.candidPhoto > 0) {
           eventHadAny = true;
+          itemCount += ev.candidPhoto;
           baseSum += ev.candidPhoto * RATES.event.candidPhoto;
           lines.push(`${ev.candidPhoto}× Candid Photography`);
         }
 
         if (ev.candidVideo > 0) {
           eventHadAny = true;
+          itemCount += ev.candidVideo;
           baseSum += ev.candidVideo * RATES.event.candidVideo;
           lines.push(`${ev.candidVideo}× Candid Videography`);
         }
 
         if (ev.prePostShoot) {
           eventHadAny = true;
+          itemCount += 1;
           baseSum += RATES.event.prePostShoot;
           lines.push(`1× ${getPrePostLabel(m)}`);
         }
 
         if (totalVideographers >= 1 && ev.highlights > 0) {
           eventHadAny = true;
+          itemCount += ev.highlights;
           baseSum += ev.highlights * RATES.event.highlights;
           delivLines.push(`${ev.highlights}× ${m} 3–5 Min Highlights Video`);
         }
 
         if (totalVideographers >= 1 && ev.reels > 0) {
           eventHadAny = true;
+          itemCount += ev.reels;
           baseSum += ev.reels * RATES.event.reel;
           delivLines.push(`${ev.reels}× ${m} Event Reels`);
         }
@@ -326,6 +354,7 @@ export function CocoonBuilder() {
 
     if (sharedDeliverables.album > 0) {
       hasAnyService = true;
+      itemCount += sharedDeliverables.album;
       baseSum += sharedDeliverables.album * RATES.deliverables.album;
       delivLines.push(
         `${sharedDeliverables.album}× 18×12 60-Page Premium Album${
@@ -338,26 +367,31 @@ export function CocoonBuilder() {
     const addLines: string[] = [];
     if (addons.extraFrame > 0) {
       hasAnyService = true;
+      itemCount += addons.extraFrame;
       baseSum += addons.extraFrame * RATES.addons.extraFrame;
       addLines.push(`${addons.extraFrame}× Extra Photo Frame`);
     }
     if (addons.miniBook > 0) {
       hasAnyService = true;
+      itemCount += addons.miniBook;
       baseSum += addons.miniBook * RATES.addons.miniBook;
       addLines.push(`${addons.miniBook}× Mini Book`);
     }
     if (addons.wallCalendar > 0) {
       hasAnyService = true;
+      itemCount += addons.wallCalendar;
       baseSum += addons.wallCalendar * RATES.addons.wallCalendar;
       addLines.push(`${addons.wallCalendar}× Wall Calendar`);
     }
     if (hasSelectedEvent && addons.usb > 0) {
       hasAnyService = true;
+      itemCount += addons.usb;
       baseSum += addons.usb * RATES.addons.usb;
       addLines.push(`${addons.usb}× Full Photos in USB`);
     }
     if (hasTwoPlusEventVideographers && addons.fullVideo > 0) {
       hasAnyService = true;
+      itemCount += addons.fullVideo;
       baseSum += addons.fullVideo * RATES.addons.fullVideo;
       addLines.push(`${addons.fullVideo}× Full-Length Traditional Video`);
     }
@@ -402,6 +436,7 @@ export function CocoonBuilder() {
     return {
       total: baseSum + hiddenMargin,
       hasService: hasAnyService,
+      selectedItemCount: itemCount,
       coverageGroups: covGroups,
       deliverableLines: delivLines,
       addonLines: addLines,
@@ -469,8 +504,27 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
     (m): m is "Baptism" | "Holy Communion" => isEventMilestone(m),
   );
 
+  const hasSelectedMilestone = selectedMilestones.length > 0;
+  const showMobileStickyBar = hasSelectedMilestone && isCalculatorInView;
+  const quoteCtaLabel = hasCalculatedOnce
+    ? "Get Updated Quote →"
+    : "Get Quote →";
+  const itemCountLabel = `${selectedItemCount} ${
+    selectedItemCount === 1 ? "item" : "items"
+  } selected`;
+
+  const handleRevealQuote = () => {
+    if (!hasService) return;
+    setIsQuoteCalculated(true);
+    setHasCalculatedOnce(true);
+  };
+
   return (
-    <section id="builder" className="bg-[#eef2ef]/65 py-16 sm:py-24 lg:py-32">
+    <section
+      id="builder"
+      ref={calculatorRef}
+      className="bg-[#eef2ef]/65 py-16 sm:py-24 lg:py-32"
+    >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <span className="text-xs font-medium uppercase tracking-[0.22em] text-[#5f7367]">
@@ -836,9 +890,14 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
           <div id="cocoon-summary-card" className="scroll-mt-24 lg:col-span-4">
             <div className="sticky top-24 space-y-6">
               <div className="rounded-2xl border border-[#3f5246]/12 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-6">
-                <h3 className="border-b border-[#3f5246]/10 pb-3 font-display text-lg font-semibold text-[#2c3530]">
-                  Your Custom Package
-                </h3>
+                <div className="border-b border-[#3f5246]/10 pb-3">
+                  <h3 className="font-display text-lg font-semibold text-[#2c3530]">
+                    Your Custom Package
+                  </h3>
+                  <p className="mt-0.5 text-xs font-medium text-[#5f7367]">
+                    {itemCountLabel}
+                  </p>
+                </div>
 
                 {!hasService ? (
                   <p className="mt-4 text-sm italic text-[#2c3530]/55">
@@ -940,9 +999,9 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                     <div className="border-t border-[#3f5246]/10 pt-4">
                       {isQuoteCalculated ? (
                         <div className="space-y-3">
-                          <div className="flex items-baseline justify-between">
+                          <div className="flex items-baseline justify-between gap-2">
                             <span className="text-sm font-semibold text-[#2c3530]/75">
-                              Total:
+                              Total Quote:
                             </span>
                             <span className="font-display text-2xl font-bold text-[#3f5246] sm:text-3xl">
                               ₹{total.toLocaleString("en-IN")}
@@ -951,15 +1010,19 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                           <button
                             type="button"
                             onClick={handleSendQuote}
-                            className="w-full cursor-pointer rounded-2xl bg-[#3f5246] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-transform hover:scale-[1.01] lg:hidden"
+                            className="w-full cursor-pointer rounded-2xl bg-[#3f5246] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-transform hover:scale-[1.01]"
                           >
-                            Book / Send Quote on WhatsApp →
+                            Book / Enquire on WhatsApp →
                           </button>
                         </div>
                       ) : (
-                        <div className="py-1 text-center text-sm italic text-[#2c3530]/50">
-                          Pending Quote
-                        </div>
+                        <button
+                          type="button"
+                          onClick={handleRevealQuote}
+                          className="w-full cursor-pointer rounded-2xl bg-[#3f5246] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-transform hover:scale-[1.01]"
+                        >
+                          {quoteCtaLabel}
+                        </button>
                       )}
                     </div>
                   </div>
@@ -974,7 +1037,9 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
           <div className="mx-auto flex flex-col items-center justify-between gap-4 rounded-3xl border border-[#3f5246]/15 bg-white/95 p-6 shadow-2xl shadow-[#3f5246]/10 backdrop-blur-md sm:flex-row sm:p-7">
             <div>
               <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#5f7367]">
-                Estimated custom investment
+                {isQuoteCalculated
+                  ? "Total Quote"
+                  : `Your Custom Package · ${itemCountLabel}`}
               </div>
               <div className="mt-1">
                 {hasService ? (
@@ -984,7 +1049,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                     </div>
                   ) : (
                     <span className="text-sm italic text-[#2c3530]/60">
-                      Click &quot;Get Quote&quot; to reveal estimated rate
+                      Click &quot;{quoteCtaLabel.replace(" →", "")}&quot; to reveal your custom total
                     </span>
                   )
                 ) : (
@@ -998,7 +1063,7 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
               type="button"
               onClick={() => {
                 if (!isQuoteCalculated) {
-                  setIsQuoteCalculated(true);
+                  handleRevealQuote();
                 } else {
                   handleSendQuote();
                 }
@@ -1010,33 +1075,68 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
                   : "cursor-not-allowed border border-[#2c3530]/15 text-[#2c3530]/40"
               }`}
             >
-              {isQuoteCalculated ? "Send my quote →" : "Get Quote"}
+              {isQuoteCalculated ? "Book / Enquire on WhatsApp →" : quoteCtaLabel}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Compact Fixed Sticky Bottom Quote Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-black/10 bg-[#faf8f5]/95 px-4 py-3 backdrop-blur-md lg:hidden">
-        <div className="min-w-0">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5f7367]">
-            Estimated Total
-          </div>
-          <div className="font-display text-lg font-bold text-[#3f5246]">
-            {hasService ? `₹${total.toLocaleString("en-IN")}` : "₹0"}
-          </div>
-        </div>
+      {/* Mobile Compact Fixed Sticky Bottom Quote Bar (scoped to active calculator viewport + selected milestone) */}
+      <div
+        aria-hidden={!showMobileStickyBar}
+        className={`fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-black/10 bg-[#faf8f5]/95 px-4 py-3 shadow-[0_-8px_24px_rgba(44,53,48,0.08)] backdrop-blur-md transition-all duration-300 ease-out lg:hidden ${
+          showMobileStickyBar
+            ? "translate-y-0 opacity-100"
+            : "pointer-events-none translate-y-full opacity-0"
+        }`}
+      >
         <button
           type="button"
-          onClick={() => {
-            if (hasService) setIsQuoteCalculated(true);
+          onClick={() =>
             document
               .getElementById("cocoon-summary-card")
-              ?.scrollIntoView({ behavior: "smooth" });
-          }}
-          className="shrink-0 cursor-pointer rounded-xl bg-[#3f5246] px-4 py-2.5 text-xs font-semibold text-white shadow-sm"
+              ?.scrollIntoView({ behavior: "smooth" })
+          }
+          className="min-w-0 flex-1 cursor-pointer text-left"
         >
-          View Summary / Book
+          {hasService && isQuoteCalculated ? (
+            <>
+              <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5f7367]">
+                Total Quote · View Summary ↑
+              </div>
+              <div className="font-display text-lg font-bold text-[#3f5246]">
+                ₹{total.toLocaleString("en-IN")}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5f7367]">
+                Your Custom Package
+              </div>
+              <div className="text-sm font-semibold text-[#2c3530]">
+                {itemCountLabel}
+              </div>
+            </>
+          )}
+        </button>
+        <button
+          type="button"
+          disabled={!hasService}
+          onClick={() => {
+            if (!hasService) return;
+            if (!isQuoteCalculated) {
+              handleRevealQuote();
+            } else {
+              handleSendQuote();
+            }
+          }}
+          className={`shrink-0 rounded-xl px-4 py-2.5 text-xs font-semibold transition-all ${
+            hasService
+              ? "cursor-pointer bg-[#3f5246] text-white shadow-sm"
+              : "cursor-not-allowed bg-[#3f5246]/35 text-white/80"
+          }`}
+        >
+          {isQuoteCalculated ? "Book / Enquire on WhatsApp →" : quoteCtaLabel}
         </button>
       </div>
     </section>
