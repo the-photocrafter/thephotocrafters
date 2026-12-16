@@ -19,26 +19,58 @@ import { CocoonBuilder } from "@/components/CocoonBuilder";
 
 const cocoonSchema = {
   "@context": "https://schema.org",
-  "@type": "ProfessionalService",
+  "@type": ["ProfessionalService", "LocalBusiness"],
   name: "Cocoon by The Crafters",
   description:
-    "Maternity, Newborn, Baptism, Holy Communion, and Birthday photography and cinematic films across Kerala and South India.",
-  image: "https://thephotocrafters.in/logo.png",
-  "@id": "https://thephotocrafters.in/cocoon#service",
-  url: "https://thephotocrafters.in/cocoon",
+    "Serene maternity, newborn, baptism, holy communion, and birthday photography across Kerala, Chennai, Bangalore, Hyderabad & Mumbai.",
+  image: "https://www.photocrafters.in/og-cocoon.jpg",
+  "@id": "https://www.photocrafters.in/cocoon#service",
+  url: "https://www.photocrafters.in/cocoon",
   telephone: "+916282075839",
+  email: "philipjameskarikkathra@gmail.com",
   priceRange: "₹₹",
+  parentOrganization: {
+    "@type": "Organization",
+    name: "The Photocrafters",
+    url: "https://www.photocrafters.in/",
+  },
   address: {
     "@type": "PostalAddress",
-    addressLocality: "Kochi",
+    streetAddress: "Kainakary",
+    addressLocality: "Alappuzha",
     addressRegion: "Kerala",
     addressCountry: "IN",
   },
+  geo: {
+    "@type": "GeoCoordinates",
+    latitude: "9.4981",
+    longitude: "76.3388",
+  },
+  areaServed: [
+    { "@type": "AdministrativeArea", name: "Kerala" },
+    { "@type": "City", name: "Chennai" },
+    { "@type": "City", name: "Bangalore" },
+    { "@type": "City", name: "Hyderabad" },
+    { "@type": "City", name: "Mumbai" },
+  ],
   sameAs: [
     "https://www.instagram.com/thecocoo.n/",
     "https://www.instagram.com/the.photocrafters",
     "https://www.youtube.com/@the.photocrafter",
   ],
+};
+
+const cocoonFaqSchema = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: COCOON_FAQS.map((faq) => ({
+    "@type": "Question",
+    name: faq.question,
+    acceptedAnswer: {
+      "@type": "Answer",
+      text: faq.answer,
+    },
+  })),
 };
 
 const TAB_QUERY_MAP: Record<string, PackageTabId> = {
@@ -60,22 +92,22 @@ export const Route = createFileRoute("/cocoon")({
     meta: [
       {
         title:
-          "Cocoon by The Crafters | Maternity, Newborn, Baptism, Communion & Birthday Photography",
+          "Cocoon by The Crafters | Newborn, Maternity, Baptism & Holy Communion Photography",
       },
       {
         name: "description",
         content:
-          "Cocoon by The Crafters specializes in Maternity, Newborn, Baptism, Holy Communion, and Birthday photography, films, and heirloom albums across Kerala and South India.",
+          "Serene maternity, newborn, baptism, holy communion, and birthday photography across Kerala, Chennai, Bangalore, Hyderabad & Mumbai.",
       },
       {
         property: "og:title",
         content:
-          "Cocoon by The Crafters | Maternity, Newborn, Baptism, Communion & Birthday Photography",
+          "Cocoon by The Crafters | Newborn, Maternity, Baptism & Holy Communion Photography",
       },
       {
         property: "og:description",
         content:
-          "Thoughtfully crafted Maternity, Newborn, Baptism, Holy Communion, and Birthday photography packages, custom milestone quote builder, and highlight films.",
+          "Serene maternity, newborn, baptism, holy communion, and birthday photography across Kerala, Chennai, Bangalore, Hyderabad & Mumbai.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://www.photocrafters.in/cocoon" },
@@ -89,15 +121,29 @@ export const Route = createFileRoute("/cocoon")({
       { property: "og:image:height", content: "630" },
       { name: "twitter:card", content: "summary_large_image" },
       {
+        name: "twitter:title",
+        content:
+          "Cocoon by The Crafters | Newborn, Maternity, Baptism & Holy Communion Photography",
+      },
+      {
+        name: "twitter:description",
+        content:
+          "Serene maternity, newborn, baptism, holy communion, and birthday photography across Kerala, Chennai, Bangalore, Hyderabad & Mumbai.",
+      },
+      {
         name: "twitter:image",
         content: "https://www.photocrafters.in/og-cocoon.jpg",
       },
     ],
-    links: [{ rel: "canonical", href: "https://thephotocrafters.in/cocoon" }],
+    links: [{ rel: "canonical", href: "https://www.photocrafters.in/cocoon" }],
     scripts: [
       {
         type: "application/ld+json",
         children: JSON.stringify(cocoonSchema),
+      },
+      {
+        type: "application/ld+json",
+        children: JSON.stringify(cocoonFaqSchema),
       },
     ],
   }),

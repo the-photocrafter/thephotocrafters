@@ -17,6 +17,9 @@ export const Route = createFileRoute("/blog/$postSlug")({
       };
     }
     const { post } = loaderData;
+    const ogImageUrl = post.image.startsWith("http")
+      ? post.image
+      : `https://www.photocrafters.in${post.image}`;
     return {
       meta: [
         { title: `${post.title} | The Photocrafters` },
@@ -24,13 +27,15 @@ export const Route = createFileRoute("/blog/$postSlug")({
         { property: "og:title", content: `${post.title} | The Photocrafters` },
         { property: "og:description", content: post.excerpt },
         { property: "og:type", content: "article" },
-        { property: "og:image", content: `https://thephotocrafters.in${post.image}` },
+        { property: "og:url", content: `https://www.photocrafters.in/blog/${post.slug}` },
+        { property: "og:image", content: ogImageUrl },
         { name: "twitter:card", content: "summary_large_image" },
         { name: "twitter:title", content: `${post.title} | The Photocrafters` },
         { name: "twitter:description", content: post.excerpt },
+        { name: "twitter:image", content: ogImageUrl },
       ],
       links: [
-        { rel: "canonical", href: `https://thephotocrafters.in/blog/${post.slug}` },
+        { rel: "canonical", href: `https://www.photocrafters.in/blog/${post.slug}` },
       ],
     };
   },

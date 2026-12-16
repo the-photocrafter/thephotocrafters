@@ -77,10 +77,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "The Photocrafters Weddings & Events" },
-      { name: "description", content: "The Photocrafters Weddings & Events. Professional wedding photography and cinematic videography based in Kerala. We capture your most beautiful moments." },
-      { property: "og:title", content: "The Photocrafters Weddings & Events" },
-      { property: "og:description", content: "The Photocrafters Weddings & Events. Professional wedding photography and cinematic videography based in Kerala. We capture your most beautiful moments." },
+      { title: "The Photocrafters | Wedding Photography & Films in Kerala, Chennai & Bangalore" },
+      { name: "description", content: "Candid wedding photography, cinematography, and custom wedding packages across Alappuzha, Kochi, Kerala, Chennai, Bangalore, Hyderabad & Mumbai." },
+      { property: "og:title", content: "The Photocrafters | Wedding Photography & Films in Kerala, Chennai & Bangalore" },
+      { property: "og:description", content: "Candid wedding photography, cinematography, and custom wedding packages across Alappuzha, Kochi, Kerala, Chennai, Bangalore, Hyderabad & Mumbai." },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://www.photocrafters.in/" },
       { property: "og:image", content: "https://www.photocrafters.in/og-weddings.jpg" },
@@ -109,64 +109,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
-const localBusinessSchema = {
-  "@context": "https://schema.org",
-  "@type": "ProfessionalService",
-  "name": "The Photocrafters",
-  "description": "Professional Wedding, Candid & Event Photography Services",
-  "image": "https://thephotocrafters.in/logo.png",
-  "@id": "https://thephotocrafters.in/#website",
-  "url": "https://thephotocrafters.in",
-  "telephone": "+916282075839",
-  "priceRange": "₹₹₹",
-  "address": {
-    "@type": "PostalAddress",
-    "addressLocality": "Kochi",
-    "addressRegion": "Kerala",
-    "addressCountry": "IN"
-  },
-  "geo": {
-    "@type": "GeoCoordinates",
-    "latitude": "9.9312",
-    "longitude": "76.2673"
-  },
-  "areaServed": [
-    {
-      "@type": "AdministrativeArea",
-      "name": "Kerala"
-    },
-    {
-      "@type": "AdministrativeArea",
-      "name": "Tamil Nadu"
-    },
-    {
-      "@type": "AdministrativeArea",
-      "name": "Karnataka"
-    },
-    {
-      "@type": "AdministrativeArea",
-      "name": "Telangana"
-    },
-    {
-      "@type": "AdministrativeArea",
-      "name": "Maharashtra"
-    }
-  ],
-  "sameAs": [
-    "https://www.instagram.com/the.photocrafters",
-    "https://wa.me/message/MMC5NYNZJ6FQN1"
-  ]
-};
-
 function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
         <HeadContent />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessSchema) }}
-        />
       </head>
       <body>
         {children}

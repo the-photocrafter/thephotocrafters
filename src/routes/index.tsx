@@ -40,25 +40,98 @@ import g34 from "@/assets/gallery/DSC04771.JPG";
 
 const PHOTOS = [g1, g31, g14, g29];
 
+const SITE_URL = "https://www.photocrafters.in";
+
+const weddingsBusinessSchema = {
+  "@context": "https://schema.org",
+  "@type": ["ProfessionalService", "LocalBusiness"],
+  "@id": `${SITE_URL}/#business`,
+  name: "The Photocrafters",
+  description:
+    "Candid wedding photography, cinematography, and custom wedding packages across Alappuzha, Kochi, Kerala, Chennai, Bangalore, Hyderabad & Mumbai.",
+  url: `${SITE_URL}/`,
+  image: `${SITE_URL}/og-weddings.jpg`,
+  telephone: "+916282075839",
+  email: "philipjameskarikkathra@gmail.com",
+  priceRange: "₹₹₹",
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "Kainakary",
+    addressLocality: "Alappuzha",
+    addressRegion: "Kerala",
+    addressCountry: "IN",
+  },
+  geo: {
+    "@type": "GeoCoordinates",
+    latitude: "9.4981",
+    longitude: "76.3388",
+  },
+  areaServed: [
+    { "@type": "AdministrativeArea", name: "Kerala" },
+    { "@type": "City", name: "Chennai" },
+    { "@type": "City", name: "Bangalore" },
+    { "@type": "City", name: "Hyderabad" },
+    { "@type": "City", name: "Mumbai" },
+  ],
+  sameAs: [
+    "https://www.instagram.com/the.photocrafters",
+    "https://www.youtube.com/@the.photocrafter",
+    "https://www.instagram.com/thecocoo.n/",
+    "https://wa.me/message/MMC5NYNZJ6FQN1",
+  ],
+};
+
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "The Photocrafters | Professional Wedding & Candid Photography" },
-      { name: "description", content: "Professional wedding photography and cinematic videography based in Kerala. We capture your most beautiful moments across South India." },
-      { property: "og:title", content: "The Photocrafters | Professional Wedding & Candid Photography" },
-      { property: "og:description", content: "Professional wedding photography and cinematic videography based in Kerala. We capture your most beautiful moments across South India." },
+      {
+        title:
+          "The Photocrafters | Wedding Photography & Films in Kerala, Chennai & Bangalore",
+      },
+      {
+        name: "description",
+        content:
+          "Candid wedding photography, cinematography, and custom wedding packages across Alappuzha, Kochi, Kerala, Chennai, Bangalore, Hyderabad & Mumbai.",
+      },
+      {
+        property: "og:title",
+        content:
+          "The Photocrafters | Wedding Photography & Films in Kerala, Chennai & Bangalore",
+      },
+      {
+        property: "og:description",
+        content:
+          "Candid wedding photography, cinematography, and custom wedding packages across Alappuzha, Kochi, Kerala, Chennai, Bangalore, Hyderabad & Mumbai.",
+      },
       { property: "og:type", content: "website" },
-      { property: "og:url", content: "https://www.photocrafters.in/" },
-      { property: "og:image", content: "https://www.photocrafters.in/og-weddings.jpg" },
-      { property: "og:image:secure_url", content: "https://www.photocrafters.in/og-weddings.jpg" },
+      { property: "og:url", content: `${SITE_URL}/` },
+      { property: "og:image", content: `${SITE_URL}/og-weddings.jpg` },
+      {
+        property: "og:image:secure_url",
+        content: `${SITE_URL}/og-weddings.jpg`,
+      },
       { property: "og:image:type", content: "image/jpeg" },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:image", content: "https://www.photocrafters.in/og-weddings.jpg" },
+      {
+        name: "twitter:title",
+        content:
+          "The Photocrafters | Wedding Photography & Films in Kerala, Chennai & Bangalore",
+      },
+      {
+        name: "twitter:description",
+        content:
+          "Candid wedding photography, cinematography, and custom wedding packages across Alappuzha, Kochi, Kerala, Chennai, Bangalore, Hyderabad & Mumbai.",
+      },
+      { name: "twitter:image", content: `${SITE_URL}/og-weddings.jpg` },
     ],
-    links: [
-      { rel: "canonical", href: "https://thephotocrafters.in" }
+    links: [{ rel: "canonical", href: `${SITE_URL}/` }],
+    scripts: [
+      {
+        type: "application/ld+json",
+        children: JSON.stringify(weddingsBusinessSchema),
+      },
     ],
   }),
   component: Landing,
