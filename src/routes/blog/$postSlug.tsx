@@ -43,8 +43,32 @@ export const Route = createFileRoute("/blog/$postSlug")({
 });
 
 function formatText(text: string) {
-  const parts = text.split(/(\*\*.*?\*\*|\*.*?\*)/g);
+  const parts = text.split(/(\[[^\]]+\]\([^)]+\)|\*\*.*?\*\*|\*.*?\*)/g);
   return parts.map((part, i) => {
+    const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+    if (linkMatch) {
+      const [, label, href] = linkMatch;
+      const linkClass =
+        "font-semibold text-[color:var(--olive)] underline decoration-[color:var(--olive)]/45 underline-offset-4 transition-colors hover:decoration-[color:var(--olive)]";
+      if (href.startsWith("/")) {
+        return (
+          <Link key={i} to={href as "/"} className={linkClass}>
+            {label}
+          </Link>
+        );
+      }
+      return (
+        <a
+          key={i}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={linkClass}
+        >
+          {label}
+        </a>
+      );
+    }
     if (part.startsWith("**") && part.endsWith("**")) {
       return (
         <strong key={i} className="font-semibold text-foreground">
