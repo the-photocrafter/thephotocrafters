@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import {
   extractDriveFolderId,
   normalizeSlug,
+  normalizeSortOrder,
   type AdminGallerySelectionSummary,
   type AdminGallerySummary,
   type ClientGalleryRecord,
@@ -9,6 +10,8 @@ import {
   type DriveGalleryPhoto,
   type GalleryBrand,
   type GallerySelectionRecord,
+  type GallerySettingsFields,
+  type GallerySortOrder,
   type PublicGalleryMeta,
   type PublicGalleryResponse,
   type SelectedGalleryFile,
@@ -26,9 +29,26 @@ import {
  *   brand text not null default 'weddings' check (brand in ('weddings', 'cocoon')),
  *   pin_code text,
  *   event_date text,
- *   cover_photo_id text
+ *   cover_photo_id text,
+ *   selection_locked boolean not null default false,
+ *   max_selection_limit integer not null default 0,
+ *   allow_downloads boolean not null default true,
+ *   sort_order text not null default 'name_asc',
+ *   selection_deadline text,
+ *   expiry_date text,
+ *   watermark_overlay boolean not null default false,
+ *   watermark_downloads boolean not null default true
  * );
- * alter table public.client_galleries add column if not exists cover_photo_id text;
+ * alter table public.client_galleries
+ *   add column if not exists cover_photo_id text,
+ *   add column if not exists selection_locked boolean not null default false,
+ *   add column if not exists max_selection_limit integer not null default 0,
+ *   add column if not exists allow_downloads boolean not null default true,
+ *   add column if not exists sort_order text not null default 'name_asc',
+ *   add column if not exists selection_deadline text,
+ *   add column if not exists expiry_date text,
+ *   add column if not exists watermark_overlay boolean not null default false,
+ *   add column if not exists watermark_downloads boolean not null default true;
  * alter table public.client_galleries enable row level security;
  *
  * create table if not exists public.gallery_selections (
@@ -36,8 +56,15 @@ import {
  *   created_at timestamptz not null default now(),
  *   gallery_id uuid not null references public.client_galleries(id) on delete cascade,
  *   client_name text not null,
- *   selected_files jsonb not null default '[]'::jsonb
+ *   selected_files jsonb not null default '[]'::jsonb,
+ *   client_note text,
+ *   cover_photo_ids jsonb not null default '[]'::jsonb,
+ *   photo_notes jsonb not null default '{}'::jsonb
  * );
+ * alter table public.gallery_selections
+ *   add column if not exists client_note text,
+ *   add column if not exists cover_photo_ids jsonb not null default '[]'::jsonb,
+ *   add column if not exists photo_notes jsonb not null default '{}'::jsonb;
  * alter table public.gallery_selections enable row level security;
  */
 
@@ -47,10 +74,13 @@ interface RawDriveFile {
   mimeType: string;
   thumbnailLink?: string;
   webContentLink?: string;
+  createdTime?: string;
+  modifiedTime?: string;
   imageMediaMetadata?: {
     width?: number;
     height?: number;
     rotation?: number;
+    time?: string;
   };
 }
 
@@ -114,6 +144,56 @@ function naturalNameCompare(a: { name: string }, b: { name: string }): number {
   });
 }
 
+function extractGallerySettings(
+  row: Partial<ClientGalleryRecord>,
+): GallerySettingsFields {
+  return {
+    selection_locked: Boolean(row.selection_locked),
+    max_selection_limit:
+      typeof row.max_selection_limit === "number" && row.max_selection_limit > 0
+        ? Math.floor(row.max_selection_limit)
+        : 0,
+    allow_downloads: row.allow_downloads !== false,
+    sort_order: normalizeSortOrder(row.sort_order),
+    selection_deadline: row.selection_deadline?.trim() || null,
+    expiry_date: row.expiry_date?.trim() || null,
+    watermark_overlay: Boolean(row.watermark_overlay),
+    watermark_downloads: row.watermark_downloads !== false,
+  };
+}
+
+function isDateExpired(expiryDate: string | null): boolean {
+  if (!expiryDate) return false;
+  const trimmed = expiryDate.trim();
+  if (!trimmed) return false;
+
+  // Compare YYYY-MM-DD cleanly against today's date in IST (+05:30)
+  const istNow = new Date(Date.now() + 330 * 60 * 1000);
+  const todayIso = istNow.toISOString().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return todayIso > trimmed;
+  }
+
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return todayIso > parsed.toISOString().slice(0, 10);
+}
+
+function normalizeExifOrDriveTime(file: RawDriveFile): string | undefined {
+  const exif = file.imageMediaMetadata?.time;
+  if (exif) {
+    // Google Drive EXIF time often arrives as "YYYY:MM:DD HH:MM:SS"
+    const normalized = exif.replace(
+      /^(\d{4}):(\d{2}):(\d{2}) /,
+      "$1-$2-$3T",
+    );
+    if (!Number.isNaN(Date.parse(normalized))) {
+      return normalized;
+    }
+  }
+  return file.createdTime ?? file.modifiedTime;
+}
+
 function buildDrivePhoto(
   file: RawDriveFile,
   category: string,
@@ -143,6 +223,7 @@ function buildDrivePhoto(
     downloadUrl:
       file.webContentLink ??
       `https://drive.google.com/uc?export=download&id=${file.id}`,
+    createdTime: normalizeExifOrDriveTime(file),
     width: swapDimensions ? rawHeight : rawWidth,
     height: swapDimensions ? rawWidth : rawHeight,
   };
@@ -164,7 +245,7 @@ async function listDriveFolderFiles(
     const params = new URLSearchParams({
       q: `'${cleanId}' in parents and trashed = false`,
       fields:
-        "nextPageToken,files(id,name,mimeType,thumbnailLink,webContentLink,imageMediaMetadata)",
+        "nextPageToken,files(id,name,mimeType,thumbnailLink,webContentLink,createdTime,modifiedTime,imageMediaMetadata)",
       pageSize: "1000",
       orderBy: "folder,name",
       supportsAllDrives: "true",
@@ -320,6 +401,25 @@ function getDefaultBrandOgImage(brand: GalleryBrand): string {
     : "https://www.photocrafters.in/og-weddings.jpg";
 }
 
+function buildPublicMeta(
+  row: ClientGalleryRecord,
+  ogImageUrl: string,
+  dims?: { og_image_width?: number; og_image_height?: number },
+): PublicGalleryMeta {
+  const settings = extractGallerySettings(row);
+  return {
+    gallery_id: row.id,
+    client_name: row.client_name,
+    slug: row.slug,
+    brand: row.brand === "cocoon" ? "cocoon" : "weddings",
+    event_date: row.event_date,
+    cover_photo_id: row.cover_photo_id?.trim() || null,
+    og_image_url: ogImageUrl,
+    ...dims,
+    ...settings,
+  };
+}
+
 export async function getPublicGalleryServer(data: {
   slug: string;
   pin?: string;
@@ -357,6 +457,16 @@ export async function getPublicGalleryServer(data: {
   const brand: GalleryBrand = row.brand === "cocoon" ? "cocoon" : "weddings";
   const customCoverId = row.cover_photo_id?.trim() || null;
 
+  if (isDateExpired(row.expiry_date)) {
+    const ogImageUrl = customCoverId
+      ? `https://lh3.googleusercontent.com/d/${customCoverId}=s1200`
+      : getDefaultBrandOgImage(brand);
+    return {
+      status: "expired",
+      meta: buildPublicMeta(row, ogImageUrl),
+    };
+  }
+
   const expectedPin = row.pin_code?.trim();
   if (expectedPin && (!data.pin || data.pin.trim() !== expectedPin)) {
     let coverIdForOg = customCoverId;
@@ -373,16 +483,11 @@ export async function getPublicGalleryServer(data: {
     return {
       status: "pin_required",
       invalidPin: Boolean(data.pin && data.pin.trim() !== expectedPin),
-      meta: {
-        gallery_id: row.id,
-        client_name: row.client_name,
-        slug: row.slug,
-        brand,
-        event_date: row.event_date,
-        cover_photo_id: customCoverId,
-        og_image_url: ogImageUrl,
-        ...getScaledS1200Dimensions(coverDims?.width, coverDims?.height),
-      },
+      meta: buildPublicMeta(
+        row,
+        ogImageUrl,
+        getScaledS1200Dimensions(coverDims?.width, coverDims?.height),
+      ),
     };
   }
 
@@ -400,16 +505,11 @@ export async function getPublicGalleryServer(data: {
 
     return {
       status: "ok",
-      meta: {
-        gallery_id: row.id,
-        client_name: row.client_name,
-        slug: row.slug,
-        brand,
-        event_date: row.event_date,
-        cover_photo_id: customCoverId,
-        og_image_url: ogImageUrl,
-        ...getScaledS1200Dimensions(chosenHero?.width, chosenHero?.height),
-      },
+      meta: buildPublicMeta(
+        row,
+        ogImageUrl,
+        getScaledS1200Dimensions(chosenHero?.width, chosenHero?.height),
+      ),
       categories,
       photos,
     };
@@ -419,21 +519,108 @@ export async function getPublicGalleryServer(data: {
       : getDefaultBrandOgImage(brand);
     return {
       status: "error",
-      meta: {
-        gallery_id: row.id,
-        client_name: row.client_name,
-        slug: row.slug,
-        brand,
-        event_date: row.event_date,
-        cover_photo_id: customCoverId,
-        og_image_url: fallbackOg,
-      },
+      meta: buildPublicMeta(row, fallbackOg),
       message:
         err instanceof Error
           ? err.message
           : "Unable to sync photos from Google Drive right now.",
     };
   }
+}
+
+export async function downloadPublicGalleryPhotoServer(data: {
+  slug: string;
+  pin?: string;
+  fileId: string;
+  fileName?: string;
+}): Promise<Response> {
+  const slug = normalizeSlug(data.slug);
+  if (!slug) {
+    return new Response("Gallery not found.", {
+      status: 404,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+
+  const supabase = getSupabaseAdminClient();
+  const { data: row, error } = await supabase
+    .from("client_galleries")
+    .select("*")
+    .eq("slug", slug)
+    .maybeSingle<ClientGalleryRecord>();
+
+  if (error || !row) {
+    return new Response("Gallery not found.", {
+      status: 404,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+
+  if (isDateExpired(row.expiry_date)) {
+    return new Response("This gallery link has expired.", {
+      status: 403,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+
+  if (row.allow_downloads === false) {
+    return new Response("Downloads are disabled for this gallery.", {
+      status: 403,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+
+  const expectedPin = row.pin_code?.trim();
+  if (expectedPin && data.pin?.trim() !== expectedPin) {
+    return new Response("Valid gallery PIN required.", {
+      status: 403,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+
+  const apiKey = getServerEnv("GOOGLE_DRIVE_API_KEY");
+  if (!apiKey) {
+    return new Response("Missing GOOGLE_DRIVE_API_KEY on server.", {
+      status: 500,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+
+  const cleanFileId = data.fileId.replace(/[^A-Za-z0-9_-]/g, "");
+  if (!cleanFileId) {
+    return new Response("Invalid file ID.", {
+      status: 400,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+
+  const mediaUrl = `https://www.googleapis.com/drive/v3/files/${cleanFileId}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(apiKey)}`;
+  const upstream = await fetch(mediaUrl);
+
+  if (!upstream.ok || !upstream.body) {
+    const errText = await upstream.text().catch(() => "");
+    return new Response(
+      errText || `Failed to download Drive image (${upstream.status}).`,
+      {
+        status: upstream.status >= 400 ? upstream.status : 502,
+        headers: { "Content-Type": "text/plain" },
+      },
+    );
+  }
+
+  const safeName = (data.fileName || `${cleanFileId}.jpg`).replace(
+    /["\r\n]/g,
+    "",
+  );
+  const headers = new Headers();
+  headers.set(
+    "Content-Type",
+    upstream.headers.get("content-type") ?? "image/jpeg",
+  );
+  headers.set("Content-Disposition", `attachment; filename="${safeName}"`);
+  headers.set("Cache-Control", "private, max-age=300");
+
+  return new Response(upstream.body, { status: 200, headers });
 }
 
 export function verifyAdminPasswordServer(password: string): {
@@ -463,6 +650,7 @@ function mapRowToAdminSummary(row: ClientGalleryRecord): AdminGallerySummary {
     pin_code: row.pin_code,
     event_date: row.event_date,
     cover_photo_id: row.cover_photo_id ?? null,
+    ...extractGallerySettings(row),
   };
 }
 
@@ -491,6 +679,14 @@ export async function createAdminGalleryServer(data: {
   brand: GalleryBrand;
   pinCode?: string;
   eventDate?: string;
+  selectionLocked?: boolean;
+  maxSelectionLimit?: number;
+  allowDownloads?: boolean;
+  sortOrder?: GallerySortOrder;
+  selectionDeadline?: string;
+  expiryDate?: string;
+  watermarkOverlay?: boolean;
+  watermarkDownloads?: boolean;
 }): Promise<AdminGallerySummary> {
   assertAdminPassword(data.password);
 
@@ -519,6 +715,18 @@ export async function createAdminGalleryServer(data: {
       brand: data.brand === "cocoon" ? "cocoon" : "weddings",
       pin_code: cleanPin || null,
       event_date: data.eventDate?.trim() || null,
+      selection_locked: Boolean(data.selectionLocked),
+      max_selection_limit:
+        typeof data.maxSelectionLimit === "number" &&
+        data.maxSelectionLimit > 0
+          ? Math.floor(data.maxSelectionLimit)
+          : 0,
+      allow_downloads: data.allowDownloads !== false,
+      sort_order: normalizeSortOrder(data.sortOrder),
+      selection_deadline: data.selectionDeadline?.trim() || null,
+      expiry_date: data.expiryDate?.trim() || null,
+      watermark_overlay: Boolean(data.watermarkOverlay),
+      watermark_downloads: data.watermarkDownloads !== false,
     })
     .select("*")
     .single<ClientGalleryRecord>();
@@ -544,6 +752,14 @@ export async function updateAdminGalleryServer(data: {
   brand: GalleryBrand;
   pinCode?: string;
   eventDate?: string;
+  selectionLocked?: boolean;
+  maxSelectionLimit?: number;
+  allowDownloads?: boolean;
+  sortOrder?: GallerySortOrder;
+  selectionDeadline?: string;
+  expiryDate?: string;
+  watermarkOverlay?: boolean;
+  watermarkDownloads?: boolean;
 }): Promise<AdminGallerySummary> {
   assertAdminPassword(data.password);
 
@@ -573,6 +789,18 @@ export async function updateAdminGalleryServer(data: {
       brand: data.brand === "cocoon" ? "cocoon" : "weddings",
       pin_code: cleanPin || null,
       event_date: data.eventDate?.trim() || null,
+      selection_locked: Boolean(data.selectionLocked),
+      max_selection_limit:
+        typeof data.maxSelectionLimit === "number" &&
+        data.maxSelectionLimit > 0
+          ? Math.floor(data.maxSelectionLimit)
+          : 0,
+      allow_downloads: data.allowDownloads !== false,
+      sort_order: normalizeSortOrder(data.sortOrder),
+      selection_deadline: data.selectionDeadline?.trim() || null,
+      expiry_date: data.expiryDate?.trim() || null,
+      watermark_overlay: Boolean(data.watermarkOverlay),
+      watermark_downloads: data.watermarkDownloads !== false,
     })
     .eq("id", data.id)
     .select("*")
@@ -584,6 +812,59 @@ export async function updateAdminGalleryServer(data: {
         `The slug "${slug}" is already taken. Please choose another URL slug.`,
       );
     }
+    throw new Error(error.message);
+  }
+
+  return mapRowToAdminSummary(updated);
+}
+
+export async function updateAdminGallerySettingsServer(data: {
+  password: string;
+  id: string;
+  patch: Partial<GallerySettingsFields>;
+}): Promise<AdminGallerySummary> {
+  assertAdminPassword(data.password);
+  if (!data.id) throw new Error("Gallery ID is required.");
+
+  const updatePayload: Record<string, unknown> = {};
+  if (typeof data.patch.selection_locked === "boolean") {
+    updatePayload.selection_locked = data.patch.selection_locked;
+  }
+  if (typeof data.patch.max_selection_limit === "number") {
+    updatePayload.max_selection_limit =
+      data.patch.max_selection_limit > 0
+        ? Math.floor(data.patch.max_selection_limit)
+        : 0;
+  }
+  if (typeof data.patch.allow_downloads === "boolean") {
+    updatePayload.allow_downloads = data.patch.allow_downloads;
+  }
+  if (data.patch.sort_order !== undefined) {
+    updatePayload.sort_order = normalizeSortOrder(data.patch.sort_order);
+  }
+  if (data.patch.selection_deadline !== undefined) {
+    updatePayload.selection_deadline =
+      data.patch.selection_deadline?.trim() || null;
+  }
+  if (data.patch.expiry_date !== undefined) {
+    updatePayload.expiry_date = data.patch.expiry_date?.trim() || null;
+  }
+  if (typeof data.patch.watermark_overlay === "boolean") {
+    updatePayload.watermark_overlay = data.patch.watermark_overlay;
+  }
+  if (typeof data.patch.watermark_downloads === "boolean") {
+    updatePayload.watermark_downloads = data.patch.watermark_downloads;
+  }
+
+  const supabase = getSupabaseAdminClient();
+  const { data: updated, error } = await supabase
+    .from("client_galleries")
+    .update(updatePayload)
+    .eq("id", data.id)
+    .select("*")
+    .single<ClientGalleryRecord>();
+
+  if (error) {
     throw new Error(error.message);
   }
 
@@ -649,7 +930,11 @@ export async function saveGallerySelectionServer(data: {
   slug: string;
   clientName: string;
   selectedFiles: SelectedGalleryFile[];
-}): Promise<{ selectionId: string; createdAt: string }> {
+  clientNote?: string;
+  coverPhotoIds?: string[];
+  photoNotes?: Record<string, string>;
+  lockSelection?: boolean;
+}): Promise<{ selectionId: string; createdAt: string; selectionLocked: boolean }> {
   const galleryId = data.galleryId.trim();
   const slug = normalizeSlug(data.slug);
   const clientName = data.clientName.trim();
@@ -658,7 +943,7 @@ export async function saveGallerySelectionServer(data: {
     throw new Error("Invalid gallery reference.");
   }
   if (!Array.isArray(data.selectedFiles) || data.selectedFiles.length === 0) {
-    throw new Error("Please select at least one photo before saving.");
+    throw new Error("Please select at least one photo before completing selection.");
   }
 
   const cleanFiles: SelectedGalleryFile[] = data.selectedFiles
@@ -677,10 +962,10 @@ export async function saveGallerySelectionServer(data: {
   const supabase = getSupabaseAdminClient();
   const { data: galleryRow, error: galleryErr } = await supabase
     .from("client_galleries")
-    .select("id, client_name, slug")
+    .select("id, client_name, slug, selection_locked, max_selection_limit, expiry_date")
     .eq("id", galleryId)
     .eq("slug", slug)
-    .maybeSingle<{ id: string; client_name: string; slug: string }>();
+    .maybeSingle<ClientGalleryRecord>();
 
   if (galleryErr) {
     throw new Error(galleryErr.message);
@@ -688,6 +973,44 @@ export async function saveGallerySelectionServer(data: {
   if (!galleryRow) {
     throw new Error("Matching client gallery was not found.");
   }
+  if (isDateExpired(galleryRow.expiry_date)) {
+    throw new Error("This gallery link has expired.");
+  }
+  if (galleryRow.selection_locked) {
+    throw new Error(
+      "Album selection has already been completed and locked for this gallery.",
+    );
+  }
+  if (
+    galleryRow.max_selection_limit > 0 &&
+    cleanFiles.length > galleryRow.max_selection_limit
+  ) {
+    throw new Error(
+      `Selection exceeds the maximum limit of ${galleryRow.max_selection_limit} photos.`,
+    );
+  }
+
+  const cleanCoverIds = Array.isArray(data.coverPhotoIds)
+    ? Array.from(
+        new Set(
+          data.coverPhotoIds
+            .filter((id): id is string => typeof id === "string")
+            .map((id) => id.trim())
+            .filter((id) => cleanFiles.some((f) => f.id === id)),
+        ),
+      )
+    : [];
+
+  const cleanPhotoNotes: Record<string, string> = {};
+  if (data.photoNotes && typeof data.photoNotes === "object") {
+    for (const [k, v] of Object.entries(data.photoNotes)) {
+      if (typeof v === "string" && v.trim()) {
+        cleanPhotoNotes[k] = v.trim();
+      }
+    }
+  }
+
+  const cleanClientNote = data.clientNote?.trim() || null;
 
   const { data: inserted, error } = await supabase
     .from("gallery_selections")
@@ -695,6 +1018,9 @@ export async function saveGallerySelectionServer(data: {
       gallery_id: galleryRow.id,
       client_name: clientName || galleryRow.client_name,
       selected_files: cleanFiles,
+      client_note: cleanClientNote,
+      cover_photo_ids: cleanCoverIds,
+      photo_notes: cleanPhotoNotes,
     })
     .select("id, created_at")
     .single<{ id: string; created_at: string }>();
@@ -703,9 +1029,23 @@ export async function saveGallerySelectionServer(data: {
     throw new Error(error.message);
   }
 
+  let lockedNow = false;
+  if (data.lockSelection !== false) {
+    const { error: lockErr } = await supabase
+      .from("client_galleries")
+      .update({ selection_locked: true })
+      .eq("id", galleryRow.id);
+
+    if (lockErr) {
+      throw new Error(lockErr.message);
+    }
+    lockedNow = true;
+  }
+
   return {
     selectionId: inserted.id,
     createdAt: inserted.created_at,
+    selectionLocked: lockedNow,
   };
 }
 
@@ -747,12 +1087,22 @@ export async function listAdminGallerySelectionsServer(
   return ((selectionsRes.data ?? []) as GallerySelectionRecord[]).map((row) => {
     const meta = galleryMap.get(row.gallery_id);
     const files = Array.isArray(row.selected_files) ? row.selected_files : [];
+    const coverIds = Array.isArray(row.cover_photo_ids)
+      ? row.cover_photo_ids
+      : [];
+    const photoNotes =
+      row.photo_notes && typeof row.photo_notes === "object"
+        ? row.photo_notes
+        : {};
     return {
       id: row.id,
       created_at: row.created_at,
       gallery_id: row.gallery_id,
       client_name: row.client_name,
       selected_files: files,
+      client_note: row.client_note ?? null,
+      cover_photo_ids: coverIds,
+      photo_notes: photoNotes,
       gallery_slug: meta?.slug ?? null,
       brand: meta?.brand ?? "weddings",
     };

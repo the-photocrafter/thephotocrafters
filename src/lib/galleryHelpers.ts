@@ -1,6 +1,23 @@
 export type GalleryBrand = "weddings" | "cocoon";
 
-export interface ClientGalleryRecord {
+export type GallerySortOrder =
+  | "name_asc"
+  | "name_desc"
+  | "newest"
+  | "oldest";
+
+export interface GallerySettingsFields {
+  selection_locked: boolean;
+  max_selection_limit: number;
+  allow_downloads: boolean;
+  sort_order: GallerySortOrder;
+  selection_deadline: string | null;
+  expiry_date: string | null;
+  watermark_overlay: boolean;
+  watermark_downloads: boolean;
+}
+
+export interface ClientGalleryRecord extends GallerySettingsFields {
   id: string;
   created_at: string;
   client_name: string;
@@ -12,7 +29,7 @@ export interface ClientGalleryRecord {
   cover_photo_id: string | null;
 }
 
-export interface AdminGallerySummary {
+export interface AdminGallerySummary extends GallerySettingsFields {
   id: string;
   created_at: string;
   client_name: string;
@@ -37,6 +54,7 @@ export interface DriveGalleryPhoto {
   fallbackGridUrl: string;
   fallbackLightboxUrl: string;
   downloadUrl: string;
+  createdTime?: string;
   width?: number;
   height?: number;
 }
@@ -47,7 +65,7 @@ export interface DriveGalleryCategory {
   count: number;
 }
 
-export interface PublicGalleryMeta {
+export interface PublicGalleryMeta extends GallerySettingsFields {
   gallery_id: string;
   client_name: string;
   slug: string;
@@ -58,6 +76,18 @@ export interface PublicGalleryMeta {
   og_image_width?: number;
   og_image_height?: number;
 }
+
+export type PublicGalleryResponse =
+  | { status: "not_found" }
+  | { status: "expired"; meta: PublicGalleryMeta }
+  | { status: "error"; message: string; meta?: PublicGalleryMeta }
+  | { status: "pin_required"; invalidPin?: boolean; meta: PublicGalleryMeta }
+  | {
+      status: "ok";
+      meta: PublicGalleryMeta;
+      categories: DriveGalleryCategory[];
+      photos: DriveGalleryPhoto[];
+    };
 
 export interface SelectedGalleryFile {
   id: string;
@@ -71,23 +101,15 @@ export interface GallerySelectionRecord {
   gallery_id: string;
   client_name: string;
   selected_files: SelectedGalleryFile[];
+  client_note: string | null;
+  cover_photo_ids: string[];
+  photo_notes: Record<string, string>;
 }
 
 export interface AdminGallerySelectionSummary extends GallerySelectionRecord {
   gallery_slug: string | null;
   brand: GalleryBrand;
 }
-
-export type PublicGalleryResponse =
-  | { status: "not_found" }
-  | { status: "error"; message: string; meta?: PublicGalleryMeta }
-  | { status: "pin_required"; invalidPin?: boolean; meta: PublicGalleryMeta }
-  | {
-      status: "ok";
-      meta: PublicGalleryMeta;
-      categories: DriveGalleryCategory[];
-      photos: DriveGalleryPhoto[];
-    };
 
 export function extractDriveFolderId(input: string): string {
   const trimmed = input.trim();
@@ -121,4 +143,16 @@ export function normalizeSlug(value: string): string {
     .trim()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+export function normalizeSortOrder(value: unknown): GallerySortOrder {
+  if (
+    value === "name_asc" ||
+    value === "name_desc" ||
+    value === "newest" ||
+    value === "oldest"
+  ) {
+    return value;
+  }
+  return "name_asc";
 }

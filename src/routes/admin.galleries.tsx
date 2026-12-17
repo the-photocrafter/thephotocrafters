@@ -13,11 +13,15 @@ import {
   Info,
   Lock,
   LogOut,
+  MessageSquare,
   Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
+  Star,
   Trash2,
+  Unlock,
   X,
 } from "lucide-react";
 import logoAsset from "@/assets/logo.png";
@@ -25,11 +29,14 @@ import cocoonLogoAsset from "@/assets/cocoon/cocoon-logo.png";
 import {
   extractDriveFolderId,
   normalizeSlug,
+  normalizeSortOrder,
   type AdminGallerySelectionSummary,
   type AdminGallerySummary,
   type DriveGalleryCategory,
   type DriveGalleryPhoto,
   type GalleryBrand,
+  type GallerySettingsFields,
+  type GallerySortOrder,
   type SelectedGalleryFile,
 } from "@/lib/galleryHelpers";
 import {
@@ -42,6 +49,7 @@ import {
   listAdminGallerySelections,
   updateAdminGallery,
   updateAdminGalleryCover,
+  updateAdminGallerySettings,
   verifyAdminPassword,
 } from "@/lib/galleryServerFns";
 
@@ -57,9 +65,26 @@ const SUPABASE_SETUP_SQL = `create table if not exists public.client_galleries (
   brand text not null default 'weddings' check (brand in ('weddings', 'cocoon')),
   pin_code text,
   event_date text,
-  cover_photo_id text
+  cover_photo_id text,
+  selection_locked boolean not null default false,
+  max_selection_limit integer not null default 0,
+  allow_downloads boolean not null default true,
+  sort_order text not null default 'name_asc',
+  selection_deadline text,
+  expiry_date text,
+  watermark_overlay boolean not null default false,
+  watermark_downloads boolean not null default true
 );
-alter table public.client_galleries add column if not exists cover_photo_id text;
+alter table public.client_galleries
+  add column if not exists cover_photo_id text,
+  add column if not exists selection_locked boolean not null default false,
+  add column if not exists max_selection_limit integer not null default 0,
+  add column if not exists allow_downloads boolean not null default true,
+  add column if not exists sort_order text not null default 'name_asc',
+  add column if not exists selection_deadline text,
+  add column if not exists expiry_date text,
+  add column if not exists watermark_overlay boolean not null default false,
+  add column if not exists watermark_downloads boolean not null default true;
 alter table public.client_galleries enable row level security;`;
 
 const SUPABASE_SELECTIONS_SQL = `create table if not exists public.gallery_selections (
@@ -67,8 +92,15 @@ const SUPABASE_SELECTIONS_SQL = `create table if not exists public.gallery_selec
   created_at timestamptz not null default now(),
   gallery_id uuid not null references public.client_galleries(id) on delete cascade,
   client_name text not null,
-  selected_files jsonb not null default '[]'::jsonb
+  selected_files jsonb not null default '[]'::jsonb,
+  client_note text,
+  cover_photo_ids jsonb not null default '[]'::jsonb,
+  photo_notes jsonb not null default '{}'::jsonb
 );
+alter table public.gallery_selections
+  add column if not exists client_note text,
+  add column if not exists cover_photo_ids jsonb not null default '[]'::jsonb,
+  add column if not exists photo_notes jsonb not null default '{}'::jsonb;
 alter table public.gallery_selections enable row level security;`;
 
 export const Route = createFileRoute("/admin/galleries")({
@@ -176,11 +208,23 @@ function AdminGalleriesPage() {
   const [brand, setBrand] = useState<GalleryBrand>("weddings");
   const [pinCode, setPinCode] = useState("");
   const [eventDate, setEventDate] = useState("");
+  const [selectionLocked, setSelectionLocked] = useState(false);
+  const [maxSelectionLimit, setMaxSelectionLimit] = useState(0);
+  const [allowDownloads, setAllowDownloads] = useState(true);
+  const [sortOrder, setSortOrder] = useState<GallerySortOrder>("name_asc");
+  const [selectionDeadline, setSelectionDeadline] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
+  const [watermarkOverlay, setWatermarkOverlay] = useState(false);
+  const [watermarkDownloads, setWatermarkDownloads] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
 
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [expandedControlsId, setExpandedControlsId] = useState<string | null>(
+    null,
+  );
+  const [savingSettingsId, setSavingSettingsId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -317,6 +361,14 @@ function AdminGalleriesPage() {
     setBrand("weddings");
     setPinCode("");
     setEventDate("");
+    setSelectionLocked(false);
+    setMaxSelectionLimit(0);
+    setAllowDownloads(true);
+    setSortOrder("name_asc");
+    setSelectionDeadline("");
+    setExpiryDate("");
+    setWatermarkOverlay(false);
+    setWatermarkDownloads(true);
     setFormError(null);
   };
 
@@ -329,6 +381,14 @@ function AdminGalleriesPage() {
     setBrand(item.brand);
     setPinCode(item.pin_code ?? "");
     setEventDate(item.event_date ?? "");
+    setSelectionLocked(item.selection_locked);
+    setMaxSelectionLimit(item.max_selection_limit);
+    setAllowDownloads(item.allow_downloads);
+    setSortOrder(item.sort_order);
+    setSelectionDeadline(item.selection_deadline ?? "");
+    setExpiryDate(item.expiry_date ?? "");
+    setWatermarkOverlay(item.watermark_overlay);
+    setWatermarkDownloads(item.watermark_downloads);
     setFormError(null);
     setFormSuccess(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -352,6 +412,14 @@ function AdminGalleriesPage() {
             brand,
             pinCode: pinCode || undefined,
             eventDate: eventDate || undefined,
+            selectionLocked,
+            maxSelectionLimit,
+            allowDownloads,
+            sortOrder,
+            selectionDeadline: selectionDeadline || undefined,
+            expiryDate: expiryDate || undefined,
+            watermarkOverlay,
+            watermarkDownloads,
           },
         });
         setGalleries((prev) =>
@@ -369,6 +437,14 @@ function AdminGalleriesPage() {
             brand,
             pinCode: pinCode || undefined,
             eventDate: eventDate || undefined,
+            selectionLocked,
+            maxSelectionLimit,
+            allowDownloads,
+            sortOrder,
+            selectionDeadline: selectionDeadline || undefined,
+            expiryDate: expiryDate || undefined,
+            watermarkOverlay,
+            watermarkDownloads,
           },
         });
         setGalleries((prev) => [created, ...prev]);
@@ -386,16 +462,39 @@ function AdminGalleriesPage() {
     }
   };
 
-  const handleCopyLink = async (item: AdminGallerySummary) => {
-    const url = `${SITE_ORIGIN}/g/${item.slug}`;
+  const handleCopyUrl = async (key: string, url: string) => {
     try {
       await navigator.clipboard.writeText(url);
-      setCopiedId(item.id);
+      setCopiedKey(key);
       setTimeout(() => {
-        setCopiedId((current) => (current === item.id ? null : current));
+        setCopiedKey((current) => (current === key ? null : current));
       }, 2200);
     } catch {
-      window.prompt("Copy client gallery URL:", url);
+      window.prompt("Copy gallery URL:", url);
+    }
+  };
+
+  const handleQuickSettingsUpdate = async (
+    galleryId: string,
+    patch: Partial<GallerySettingsFields>,
+  ) => {
+    setSavingSettingsId(galleryId);
+    setListError(null);
+    try {
+      const updated = await updateAdminGallerySettings({
+        data: { password: adminPassword, id: galleryId, patch },
+      });
+      setGalleries((prev) =>
+        prev.map((g) => (g.id === updated.id ? updated : g)),
+      );
+    } catch (err) {
+      setListError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update gallery settings.",
+      );
+    } finally {
+      setSavingSettingsId(null);
     }
   };
 
@@ -951,6 +1050,129 @@ function AdminGalleriesPage() {
                   </div>
                 </div>
 
+                {/* Access, Sorting & Watermark Settings */}
+                <div className="space-y-3 rounded-2xl border border-[#3f5246]/12 bg-[#faf8f5] p-4">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                    Gallery Rules &amp; Watermark Options
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="form-sort-order"
+                        className="block text-[11px] font-semibold text-[#5f7367]"
+                      >
+                        Default Sort Order
+                      </label>
+                      <select
+                        id="form-sort-order"
+                        value={sortOrder}
+                        onChange={(e) =>
+                          setSortOrder(normalizeSortOrder(e.target.value))
+                        }
+                        className="mt-1 w-full rounded-xl border border-[#3f5246]/20 bg-white px-3 py-2 text-xs font-medium text-[#2c3530] outline-none"
+                      >
+                        <option value="name_asc">Name A–Z</option>
+                        <option value="name_desc">Name Z–A</option>
+                        <option value="newest">Newest First</option>
+                        <option value="oldest">Oldest First</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="form-max-limit"
+                        className="block text-[11px] font-semibold text-[#5f7367]"
+                      >
+                        Max Selection Limit (0 = Unlimited)
+                      </label>
+                      <input
+                        id="form-max-limit"
+                        type="number"
+                        min={0}
+                        value={maxSelectionLimit}
+                        onChange={(e) =>
+                          setMaxSelectionLimit(
+                            Math.max(0, Number.parseInt(e.target.value || "0", 10) || 0),
+                          )
+                        }
+                        className="mt-1 w-full rounded-xl border border-[#3f5246]/20 bg-white px-3 py-2 text-xs text-[#2c3530] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="form-deadline"
+                        className="block text-[11px] font-semibold text-[#5f7367]"
+                      >
+                        Selection Deadline (Optional)
+                      </label>
+                      <input
+                        id="form-deadline"
+                        type="date"
+                        value={selectionDeadline}
+                        onChange={(e) => setSelectionDeadline(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#3f5246]/20 bg-white px-3 py-2 text-xs text-[#2c3530] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="form-expiry"
+                        className="block text-[11px] font-semibold text-[#5f7367]"
+                      >
+                        Gallery Expiry Date (Optional)
+                      </label>
+                      <input
+                        id="form-expiry"
+                        type="date"
+                        value={expiryDate}
+                        onChange={(e) => setExpiryDate(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#3f5246]/20 bg-white px-3 py-2 text-xs text-[#2c3530] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#2c3530]">
+                      <input
+                        type="checkbox"
+                        checked={allowDownloads}
+                        onChange={(e) => setAllowDownloads(e.target.checked)}
+                        className="h-4 w-4 accent-[#3f5246]"
+                      />
+                      Allow Downloads
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#2c3530]">
+                      <input
+                        type="checkbox"
+                        checked={watermarkDownloads}
+                        onChange={(e) => setWatermarkDownloads(e.target.checked)}
+                        className="h-4 w-4 accent-[#3f5246]"
+                      />
+                      Watermark Downloads
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#2c3530]">
+                      <input
+                        type="checkbox"
+                        checked={watermarkOverlay}
+                        onChange={(e) => setWatermarkOverlay(e.target.checked)}
+                        className="h-4 w-4 accent-[#3f5246]"
+                      />
+                      Watermark Preview Overlay
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#2c3530]">
+                      <input
+                        type="checkbox"
+                        checked={selectionLocked}
+                        onChange={(e) => setSelectionLocked(e.target.checked)}
+                        className="h-4 w-4 accent-[#3f5246]"
+                      />
+                      Lock Selection
+                    </label>
+                  </div>
+                </div>
+
                 {formError && (
                   <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
                     {formError}
@@ -1020,9 +1242,12 @@ function AdminGalleriesPage() {
               ) : (
                 <div className="mt-5 space-y-3.5">
                   {galleries.map((item) => {
-                    const isCopied = copiedId === item.id;
+                    const isCopiedClient = copiedKey === `client:${item.id}`;
+                    const isCopiedGuest = copiedKey === `guest:${item.id}`;
                     const isConfirmingDelete = confirmDeleteId === item.id;
                     const formattedDate = formatDisplayDate(item.event_date);
+                    const isControlsOpen = expandedControlsId === item.id;
+                    const isSavingQuick = savingSettingsId === item.id;
 
                     return (
                       <div
@@ -1031,7 +1256,7 @@ function AdminGalleriesPage() {
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span
                                 className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                                   item.brand === "cocoon"
@@ -1051,6 +1276,17 @@ function AdminGalleriesPage() {
                               ) : (
                                 <span className="rounded-full bg-[#eef2ef] px-2.5 py-0.5 text-[10px] font-semibold text-[#5f7367]">
                                   Open Link
+                                </span>
+                              )}
+                              {item.selection_locked && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                  <Lock className="h-2.5 w-2.5" />
+                                  Selection Locked
+                                </span>
+                              )}
+                              {!item.allow_downloads && (
+                                <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                                  Downloads Off
                                 </span>
                               )}
                               {formattedDate && (
@@ -1099,6 +1335,18 @@ function AdminGalleriesPage() {
                               <span className="truncate font-mono text-[11px]">
                                 Drive: {item.drive_folder_id}
                               </span>
+                              {item.max_selection_limit > 0 && (
+                                <>
+                                  <span>•</span>
+                                  <span>Limit: {item.max_selection_limit}</span>
+                                </>
+                              )}
+                              {item.expiry_date && (
+                                <>
+                                  <span>•</span>
+                                  <span>Expires: {item.expiry_date}</span>
+                                </>
+                              )}
                             </div>
                           </div>
 
@@ -1114,10 +1362,15 @@ function AdminGalleriesPage() {
 
                             <button
                               type="button"
-                              onClick={() => handleCopyLink(item)}
+                              onClick={() =>
+                                handleCopyUrl(
+                                  `client:${item.id}`,
+                                  `${SITE_ORIGIN}/g/${item.slug}`,
+                                )
+                              }
                               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#3f5246]/20 bg-white px-3 py-2 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef]"
                             >
-                              {isCopied ? (
+                              {isCopiedClient ? (
                                 <>
                                   <Check className="h-3.5 w-3.5 text-emerald-600" />
                                   Copied!
@@ -1128,6 +1381,73 @@ function AdminGalleriesPage() {
                                   Copy Client Link
                                 </>
                               )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyUrl(
+                                  `guest:${item.id}`,
+                                  `${SITE_ORIGIN}/g/${item.slug}?mode=view`,
+                                )
+                              }
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#3f5246]/20 bg-white px-3 py-2 text-xs font-semibold text-[#5f7367] transition-colors hover:bg-[#eef2ef] hover:text-[#3f5246]"
+                            >
+                              {isCopiedGuest ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                  Guest Copied!
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  Copy Guest View Link
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isSavingQuick}
+                              onClick={() =>
+                                handleQuickSettingsUpdate(item.id, {
+                                  selection_locked: !item.selection_locked,
+                                })
+                              }
+                              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                                item.selection_locked
+                                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                  : "border-[#3f5246]/20 bg-white text-[#2c3530] hover:bg-[#eef2ef]"
+                              }`}
+                            >
+                              {item.selection_locked ? (
+                                <>
+                                  <Unlock className="h-3.5 w-3.5" />
+                                  Unlock Selection
+                                </>
+                              ) : (
+                                <>
+                                  <Lock className="h-3.5 w-3.5" />
+                                  Lock Selection
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedControlsId(
+                                  isControlsOpen ? null : item.id,
+                                )
+                              }
+                              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                                isControlsOpen
+                                  ? "border-[#3f5246] bg-[#3f5246] text-white"
+                                  : "border-[#3f5246]/20 bg-white text-[#3f5246] hover:bg-[#eef2ef]"
+                              }`}
+                            >
+                              <SlidersHorizontal className="h-3.5 w-3.5" />
+                              Controls
                             </button>
 
                             <a
@@ -1143,7 +1463,7 @@ function AdminGalleriesPage() {
                             <button
                               type="button"
                               onClick={() => handleEditStart(item)}
-                              title="Edit gallery"
+                              title="Edit gallery details"
                               className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#3f5246]/20 bg-white px-2.5 py-2 text-xs font-semibold text-[#2c3530]/80 transition-colors hover:bg-[#eef2ef]"
                             >
                               <Pencil className="h-3.5 w-3.5" />
@@ -1181,6 +1501,165 @@ function AdminGalleriesPage() {
                             )}
                           </div>
                         </div>
+
+                        {/* Inline Quick Gallery Controls */}
+                        {isControlsOpen && (
+                          <div className="mt-4 space-y-3 rounded-2xl border border-[#3f5246]/12 bg-white p-4">
+                            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                              <span>Gallery Settings &amp; Controls</span>
+                              {isSavingQuick && (
+                                <span className="text-[#3f5246]">Saving...</span>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-4">
+                              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#3f5246]/12 bg-[#faf8f5] px-3 py-2 text-xs font-medium text-[#2c3530]">
+                                <input
+                                  type="checkbox"
+                                  checked={item.allow_downloads}
+                                  disabled={isSavingQuick}
+                                  onChange={(e) =>
+                                    handleQuickSettingsUpdate(item.id, {
+                                      allow_downloads: e.target.checked,
+                                    })
+                                  }
+                                  className="h-4 w-4 accent-[#3f5246]"
+                                />
+                                Allow Downloads
+                              </label>
+
+                              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#3f5246]/12 bg-[#faf8f5] px-3 py-2 text-xs font-medium text-[#2c3530]">
+                                <input
+                                  type="checkbox"
+                                  checked={item.watermark_downloads}
+                                  disabled={isSavingQuick}
+                                  onChange={(e) =>
+                                    handleQuickSettingsUpdate(item.id, {
+                                      watermark_downloads: e.target.checked,
+                                    })
+                                  }
+                                  className="h-4 w-4 accent-[#3f5246]"
+                                />
+                                Watermark Downloads
+                              </label>
+
+                              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#3f5246]/12 bg-[#faf8f5] px-3 py-2 text-xs font-medium text-[#2c3530]">
+                                <input
+                                  type="checkbox"
+                                  checked={item.watermark_overlay}
+                                  disabled={isSavingQuick}
+                                  onChange={(e) =>
+                                    handleQuickSettingsUpdate(item.id, {
+                                      watermark_overlay: e.target.checked,
+                                    })
+                                  }
+                                  className="h-4 w-4 accent-[#3f5246]"
+                                />
+                                Watermark Overlay
+                              </label>
+
+                              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#3f5246]/12 bg-[#faf8f5] px-3 py-2 text-xs font-medium text-[#2c3530]">
+                                <input
+                                  type="checkbox"
+                                  checked={item.selection_locked}
+                                  disabled={isSavingQuick}
+                                  onChange={(e) =>
+                                    handleQuickSettingsUpdate(item.id, {
+                                      selection_locked: e.target.checked,
+                                    })
+                                  }
+                                  className="h-4 w-4 accent-[#3f5246]"
+                                />
+                                Selection Locked
+                              </label>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                              <div>
+                                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                                  Default Sort Order
+                                </label>
+                                <select
+                                  value={item.sort_order}
+                                  disabled={isSavingQuick}
+                                  onChange={(e) =>
+                                    handleQuickSettingsUpdate(item.id, {
+                                      sort_order: normalizeSortOrder(
+                                        e.target.value,
+                                      ),
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-xl border border-[#3f5246]/20 bg-[#faf8f5] px-2.5 py-2 text-xs font-medium text-[#2c3530] outline-none"
+                                >
+                                  <option value="name_asc">Name A–Z</option>
+                                  <option value="name_desc">Name Z–A</option>
+                                  <option value="newest">Newest First</option>
+                                  <option value="oldest">Oldest First</option>
+                                </select>
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                                  Max Limit (0 = Unlim)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  defaultValue={item.max_selection_limit}
+                                  onBlur={(e) => {
+                                    const nextVal = Math.max(
+                                      0,
+                                      Number.parseInt(
+                                        e.target.value || "0",
+                                        10,
+                                      ) || 0,
+                                    );
+                                    if (nextVal !== item.max_selection_limit) {
+                                      handleQuickSettingsUpdate(item.id, {
+                                        max_selection_limit: nextVal,
+                                      });
+                                    }
+                                  }}
+                                  className="mt-1 w-full rounded-xl border border-[#3f5246]/20 bg-[#faf8f5] px-2.5 py-2 text-xs text-[#2c3530] outline-none"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                                  Selection Deadline
+                                </label>
+                                <input
+                                  type="date"
+                                  value={item.selection_deadline ?? ""}
+                                  disabled={isSavingQuick}
+                                  onChange={(e) =>
+                                    handleQuickSettingsUpdate(item.id, {
+                                      selection_deadline: e.target.value || null,
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-xl border border-[#3f5246]/20 bg-[#faf8f5] px-2.5 py-2 text-xs text-[#2c3530] outline-none"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                                  Gallery Expiry Date
+                                </label>
+                                <input
+                                  type="date"
+                                  value={item.expiry_date ?? ""}
+                                  disabled={isSavingQuick}
+                                  onChange={(e) =>
+                                    handleQuickSettingsUpdate(item.id, {
+                                      expiry_date: e.target.value || null,
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-xl border border-[#3f5246]/20 bg-[#faf8f5] px-2.5 py-2 text-xs text-[#2c3530] outline-none"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1362,7 +1841,20 @@ function AdminGalleriesPage() {
                       </div>
                     </div>
 
-                    {/* Grouped Filenames with Single Original Download Icons */}
+                    {/* Client Note Callout */}
+                    {sel.client_note && (
+                      <div className="mt-3 rounded-2xl border border-[#c5b49b]/50 bg-white px-4 py-3 text-xs text-[#2c3530]">
+                        <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                          <MessageSquare className="h-3 w-3 text-[#3f5246]" />
+                          Client Note for Studio
+                        </div>
+                        <p className="mt-1 leading-relaxed text-[#2c3530]/85">
+                          {sel.client_note}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Grouped Filenames with Cover Badges, Per-Photo Notes & Single Original Download Icons */}
                     <div className="mt-4 space-y-3 border-t border-[#3f5246]/10 pt-3.5">
                       {grouped.map(([folder, files]) => (
                         <div key={folder}>
@@ -1377,30 +1869,56 @@ function AdminGalleriesPage() {
                               const fileKey = `${sel.id}:${file.id}`;
                               const isDownloadingOne =
                                 downloadingFileKey === fileKey;
+                              const isCoverChoice =
+                                sel.cover_photo_ids.includes(file.id);
+                              const fileNote = sel.photo_notes[file.id];
+
                               return (
                                 <div
                                   key={fileKey}
-                                  className="flex items-center justify-between gap-2 rounded-xl border border-[#3f5246]/12 bg-white px-3 py-1.5 text-xs"
+                                  className={`rounded-xl border px-3 py-2 text-xs ${
+                                    isCoverChoice
+                                      ? "border-amber-300 bg-amber-50/60"
+                                      : "border-[#3f5246]/12 bg-white"
+                                  }`}
                                 >
-                                  <span className="truncate font-mono text-[11px] text-[#2c3530]">
-                                    {file.name}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    disabled={isDownloadingOne}
-                                    onClick={() =>
-                                      handleDownloadSingleOriginal(sel.id, file)
-                                    }
-                                    title={`Download original ${file.name}`}
-                                    aria-label={`Download original ${file.name}`}
-                                    className="grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-lg text-[#3f5246] transition-colors hover:bg-[#eef2ef] disabled:cursor-wait disabled:opacity-50"
-                                  >
-                                    {isDownloadingOne ? (
-                                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                                    ) : (
-                                      <Download className="h-3.5 w-3.5" />
-                                    )}
-                                  </button>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex min-w-0 items-center gap-1.5">
+                                      <span className="truncate font-mono text-[11px] font-medium text-[#2c3530]">
+                                        {file.name}
+                                      </span>
+                                      {isCoverChoice && (
+                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-200/80 px-1.5 py-0.5 text-[9px] font-semibold text-amber-900">
+                                          <Star className="h-2.5 w-2.5 fill-amber-600 text-amber-600" />
+                                          Cover/Frame
+                                        </span>
+                                      )}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      disabled={isDownloadingOne}
+                                      onClick={() =>
+                                        handleDownloadSingleOriginal(
+                                          sel.id,
+                                          file,
+                                        )
+                                      }
+                                      title={`Download original ${file.name}`}
+                                      aria-label={`Download original ${file.name}`}
+                                      className="grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-lg text-[#3f5246] transition-colors hover:bg-[#eef2ef] disabled:cursor-wait disabled:opacity-50"
+                                    >
+                                      {isDownloadingOne ? (
+                                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                      ) : (
+                                        <Download className="h-3.5 w-3.5" />
+                                      )}
+                                    </button>
+                                  </div>
+                                  {fileNote && (
+                                    <p className="mt-1 rounded-lg bg-[#faf8f5] px-2 py-1 text-[11px] text-[#5f7367]">
+                                      Note: {fileNote}
+                                    </p>
+                                  )}
                                 </div>
                               );
                             })}
