@@ -48,6 +48,7 @@ export interface DriveGalleryCategory {
 }
 
 export interface PublicGalleryMeta {
+  gallery_id: string;
   client_name: string;
   slug: string;
   brand: GalleryBrand;
@@ -56,6 +57,25 @@ export interface PublicGalleryMeta {
   og_image_url: string;
   og_image_width?: number;
   og_image_height?: number;
+}
+
+export interface SelectedGalleryFile {
+  id: string;
+  name: string;
+  folder: string;
+}
+
+export interface GallerySelectionRecord {
+  id: string;
+  created_at: string;
+  gallery_id: string;
+  client_name: string;
+  selected_files: SelectedGalleryFile[];
+}
+
+export interface AdminGallerySelectionSummary extends GallerySelectionRecord {
+  gallery_slug: string | null;
+  brand: GalleryBrand;
 }
 
 export type PublicGalleryResponse =

@@ -20,9 +20,18 @@ import type {
   DriveGalleryPhoto,
   PublicGalleryResponse,
 } from "@/lib/galleryHelpers";
-import { getPublicGallery } from "@/lib/galleryServerFns";
+import {
+  getPublicGallery,
+  saveGallerySelection,
+} from "@/lib/galleryServerFns";
 
-const STUDIO_WHATSAPP_NUMBER = "919633976600";
+const DEFAULT_STUDIO_WHATSAPP = "916282075839";
+const rawStudioWhatsApp = import.meta.env.VITE_STUDIO_WHATSAPP_NUMBER;
+const STUDIO_WHATSAPP_NUMBER =
+  typeof rawStudioWhatsApp === "string" &&
+  rawStudioWhatsApp.replace(/\D/g, "").length >= 10
+    ? rawStudioWhatsApp.replace(/\D/g, "")
+    : DEFAULT_STUDIO_WHATSAPP;
 
 export const Route = createFileRoute("/g/$slug")({
   loader: async ({ params }) => {
@@ -145,6 +154,11 @@ function ClientGalleryPage() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [copiedFilenames, setCopiedFilenames] = useState(false);
+  const [savingSelection, setSavingSelection] = useState(false);
+  const [selectionStatus, setSelectionStatus] = useState<{
+    type: "saved" | "error";
+    text: string;
+  } | null>(null);
 
   const touchStartX = useRef<number | null>(null);
 
@@ -296,8 +310,47 @@ function ClientGalleryPage() {
     toggleFavorite,
   ]);
 
-  const handleSendWhatsAppSelection = () => {
-    if (favoritePhotos.length === 0 || galleryState.status !== "ok") return;
+  const handleSendWhatsAppSelection = async () => {
+    if (
+      favoritePhotos.length === 0 ||
+      galleryState.status !== "ok" ||
+      savingSelection
+    ) {
+      return;
+    }
+
+    setSavingSelection(true);
+    setSelectionStatus(null);
+
+    try {
+      await saveGallerySelection({
+        data: {
+          galleryId: galleryState.meta.gallery_id,
+          slug: galleryState.meta.slug,
+          clientName: galleryState.meta.client_name,
+          selectedFiles: favoritePhotos.map((p) => ({
+            id: p.id,
+            name: p.name,
+            folder: p.category,
+          })),
+        },
+      });
+      setSelectionStatus({
+        type: "saved",
+        text: "Your selection has been saved for the studio!",
+      });
+    } catch (err) {
+      setSelectionStatus({
+        type: "error",
+        text:
+          err instanceof Error
+            ? `Saved locally — WhatsApp opened (${err.message})`
+            : "WhatsApp opened.",
+      });
+    } finally {
+      setSavingSelection(false);
+    }
+
     const lines = favoritePhotos.map(
       (p, i) => `${i + 1}. ${p.name} (${p.category})`,
     );
@@ -316,11 +369,11 @@ ${lines.join("\n")}
 
 Gallery Link: ${galleryUrl}`;
 
-    window.open(
-      `https://wa.me/${STUDIO_WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+    const waUrl = `https://wa.me/${STUDIO_WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+    const opened = window.open(waUrl, "_blank", "noopener,noreferrer");
+    if (!opened) {
+      window.location.href = waUrl;
+    }
   };
 
   const handleCopyFilenames = async () => {
@@ -996,13 +1049,28 @@ Gallery Link: ${galleryUrl}`;
 
             {favoritePhotos.length > 0 && (
               <div className="space-y-2.5 border-t border-[#3f5246]/12 bg-white px-5 py-4">
+                {selectionStatus && (
+                  <p
+                    className={`rounded-xl px-3 py-2 text-xs font-medium ${
+                      selectionStatus.type === "saved"
+                        ? "border border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : "border border-amber-200 bg-amber-50 text-amber-800"
+                    }`}
+                  >
+                    {selectionStatus.text}
+                  </p>
+                )}
+
                 <button
                   type="button"
+                  disabled={savingSelection}
                   onClick={handleSendWhatsAppSelection}
-                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#3f5246] px-5 py-3.5 text-sm font-semibold text-white shadow-md shadow-[#3f5246]/20 transition-transform hover:scale-[1.01]"
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#3f5246] px-5 py-3.5 text-sm font-semibold text-white shadow-md shadow-[#3f5246]/20 transition-transform hover:scale-[1.01] disabled:cursor-wait disabled:opacity-70"
                 >
                   <MessageCircle className="h-4 w-4" />
-                  Send Selection to Studio WhatsApp →
+                  {savingSelection
+                    ? "Saving Selection & Opening WhatsApp..."
+                    : "Send Selection to Studio WhatsApp →"}
                 </button>
 
                 <div className="grid grid-cols-2 gap-2">

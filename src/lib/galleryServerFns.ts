@@ -1,11 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import {
   normalizeSlug,
+  type AdminGallerySelectionSummary,
   type AdminGallerySummary,
   type DriveGalleryCategory,
   type DriveGalleryPhoto,
   type GalleryBrand,
   type PublicGalleryResponse,
+  type SelectedGalleryFile,
 } from "./galleryHelpers";
 
 export const getPublicGallery = createServerFn({ method: "POST" })
@@ -166,5 +168,94 @@ export const updateAdminGalleryCover = createServerFn({ method: "POST" })
       data.password,
       data.id,
       data.coverPhotoId,
+    );
+  });
+
+export const saveGallerySelection = createServerFn({ method: "POST" })
+  .validator(
+    (
+      input: unknown,
+    ): {
+      galleryId: string;
+      slug: string;
+      clientName: string;
+      selectedFiles: SelectedGalleryFile[];
+    } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      const rawFiles = Array.isArray(raw.selectedFiles) ? raw.selectedFiles : [];
+      const selectedFiles: SelectedGalleryFile[] = rawFiles.map((item) => {
+        const entry = (item ?? {}) as Record<string, unknown>;
+        return {
+          id: String(entry.id ?? ""),
+          name: String(entry.name ?? ""),
+          folder: String(entry.folder ?? "Gallery"),
+        };
+      });
+      return {
+        galleryId: String(raw.galleryId ?? "").trim(),
+        slug: normalizeSlug(String(raw.slug ?? "")),
+        clientName: String(raw.clientName ?? "").trim(),
+        selectedFiles,
+      };
+    },
+  )
+  .handler(
+    async ({ data }): Promise<{ selectionId: string; createdAt: string }> => {
+      const { saveGallerySelectionServer } = await import(
+        "@/server/driveGallery"
+      );
+      return saveGallerySelectionServer(data);
+    },
+  );
+
+export const listAdminGallerySelections = createServerFn({ method: "POST" })
+  .validator((input: unknown): { password: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return { password: String(raw.password ?? "") };
+  })
+  .handler(async ({ data }): Promise<AdminGallerySelectionSummary[]> => {
+    const { listAdminGallerySelectionsServer } = await import(
+      "@/server/driveGallery"
+    );
+    return listAdminGallerySelectionsServer(data.password);
+  });
+
+export const deleteAdminSelection = createServerFn({ method: "POST" })
+  .validator((input: unknown): { password: string; id: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return {
+      password: String(raw.password ?? ""),
+      id: String(raw.id ?? "").trim(),
+    };
+  })
+  .handler(async ({ data }): Promise<{ deletedId: string }> => {
+    const { deleteAdminSelectionServer } = await import(
+      "@/server/driveGallery"
+    );
+    return deleteAdminSelectionServer(data.password, data.id);
+  });
+
+export const fetchAdminDriveOriginal = createServerFn({ method: "POST" })
+  .validator(
+    (
+      input: unknown,
+    ): { password: string; fileId: string; fileName?: string } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      return {
+        password: String(raw.password ?? ""),
+        fileId: String(raw.fileId ?? "").trim(),
+        fileName:
+          typeof raw.fileName === "string" ? raw.fileName.trim() : undefined,
+      };
+    },
+  )
+  .handler(async ({ data }): Promise<Response> => {
+    const { fetchAdminDriveOriginalServer } = await import(
+      "@/server/driveGallery"
+    );
+    return fetchAdminDriveOriginalServer(
+      data.password,
+      data.fileId,
+      data.fileName,
     );
   });

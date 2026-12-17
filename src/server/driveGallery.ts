@@ -2,17 +2,20 @@ import { createClient } from "@supabase/supabase-js";
 import {
   extractDriveFolderId,
   normalizeSlug,
+  type AdminGallerySelectionSummary,
   type AdminGallerySummary,
   type ClientGalleryRecord,
   type DriveGalleryCategory,
   type DriveGalleryPhoto,
   type GalleryBrand,
+  type GallerySelectionRecord,
   type PublicGalleryMeta,
   type PublicGalleryResponse,
+  type SelectedGalleryFile,
 } from "@/lib/galleryHelpers";
 
 /**
- * Expected Supabase table SQL:
+ * Expected Supabase tables SQL:
  *
  * create table if not exists public.client_galleries (
  *   id uuid primary key default gen_random_uuid(),
@@ -27,6 +30,15 @@ import {
  * );
  * alter table public.client_galleries add column if not exists cover_photo_id text;
  * alter table public.client_galleries enable row level security;
+ *
+ * create table if not exists public.gallery_selections (
+ *   id uuid primary key default gen_random_uuid(),
+ *   created_at timestamptz not null default now(),
+ *   gallery_id uuid not null references public.client_galleries(id) on delete cascade,
+ *   client_name text not null,
+ *   selected_files jsonb not null default '[]'::jsonb
+ * );
+ * alter table public.gallery_selections enable row level security;
  */
 
 interface RawDriveFile {
@@ -362,6 +374,7 @@ export async function getPublicGalleryServer(data: {
       status: "pin_required",
       invalidPin: Boolean(data.pin && data.pin.trim() !== expectedPin),
       meta: {
+        gallery_id: row.id,
         client_name: row.client_name,
         slug: row.slug,
         brand,
@@ -388,6 +401,7 @@ export async function getPublicGalleryServer(data: {
     return {
       status: "ok",
       meta: {
+        gallery_id: row.id,
         client_name: row.client_name,
         slug: row.slug,
         brand,
@@ -406,6 +420,7 @@ export async function getPublicGalleryServer(data: {
     return {
       status: "error",
       meta: {
+        gallery_id: row.id,
         client_name: row.client_name,
         slug: row.slug,
         brand,
@@ -625,4 +640,195 @@ export async function deleteAdminGalleryServer(
   }
 
   return { deletedId: id };
+}
+
+/* ---------- Client Selection Persistence & Original Downloads ---------- */
+
+export async function saveGallerySelectionServer(data: {
+  galleryId: string;
+  slug: string;
+  clientName: string;
+  selectedFiles: SelectedGalleryFile[];
+}): Promise<{ selectionId: string; createdAt: string }> {
+  const galleryId = data.galleryId.trim();
+  const slug = normalizeSlug(data.slug);
+  const clientName = data.clientName.trim();
+
+  if (!galleryId || !slug) {
+    throw new Error("Invalid gallery reference.");
+  }
+  if (!Array.isArray(data.selectedFiles) || data.selectedFiles.length === 0) {
+    throw new Error("Please select at least one photo before saving.");
+  }
+
+  const cleanFiles: SelectedGalleryFile[] = data.selectedFiles
+    .filter((f) => f && typeof f.id === "string" && typeof f.name === "string")
+    .map((f) => ({
+      id: f.id.trim(),
+      name: f.name.trim(),
+      folder: (f.folder || "Gallery").trim(),
+    }))
+    .filter((f) => f.id && f.name);
+
+  if (cleanFiles.length === 0) {
+    throw new Error("No valid selected files provided.");
+  }
+
+  const supabase = getSupabaseAdminClient();
+  const { data: galleryRow, error: galleryErr } = await supabase
+    .from("client_galleries")
+    .select("id, client_name, slug")
+    .eq("id", galleryId)
+    .eq("slug", slug)
+    .maybeSingle<{ id: string; client_name: string; slug: string }>();
+
+  if (galleryErr) {
+    throw new Error(galleryErr.message);
+  }
+  if (!galleryRow) {
+    throw new Error("Matching client gallery was not found.");
+  }
+
+  const { data: inserted, error } = await supabase
+    .from("gallery_selections")
+    .insert({
+      gallery_id: galleryRow.id,
+      client_name: clientName || galleryRow.client_name,
+      selected_files: cleanFiles,
+    })
+    .select("id, created_at")
+    .single<{ id: string; created_at: string }>();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return {
+    selectionId: inserted.id,
+    createdAt: inserted.created_at,
+  };
+}
+
+export async function listAdminGallerySelectionsServer(
+  password: string,
+): Promise<AdminGallerySelectionSummary[]> {
+  assertAdminPassword(password);
+  const supabase = getSupabaseAdminClient();
+
+  const [selectionsRes, galleriesRes] = await Promise.all([
+    supabase
+      .from("gallery_selections")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    supabase.from("client_galleries").select("id, slug, brand"),
+  ]);
+
+  if (selectionsRes.error) {
+    throw new Error(selectionsRes.error.message);
+  }
+
+  const galleryMap = new Map<
+    string,
+    { slug: string; brand: GalleryBrand }
+  >();
+  if (Array.isArray(galleriesRes.data)) {
+    for (const g of galleriesRes.data as {
+      id: string;
+      slug: string;
+      brand: string;
+    }[]) {
+      galleryMap.set(g.id, {
+        slug: g.slug,
+        brand: g.brand === "cocoon" ? "cocoon" : "weddings",
+      });
+    }
+  }
+
+  return ((selectionsRes.data ?? []) as GallerySelectionRecord[]).map((row) => {
+    const meta = galleryMap.get(row.gallery_id);
+    const files = Array.isArray(row.selected_files) ? row.selected_files : [];
+    return {
+      id: row.id,
+      created_at: row.created_at,
+      gallery_id: row.gallery_id,
+      client_name: row.client_name,
+      selected_files: files,
+      gallery_slug: meta?.slug ?? null,
+      brand: meta?.brand ?? "weddings",
+    };
+  });
+}
+
+export async function deleteAdminSelectionServer(
+  password: string,
+  id: string,
+): Promise<{ deletedId: string }> {
+  assertAdminPassword(password);
+  if (!id) throw new Error("Selection ID is required.");
+
+  const supabase = getSupabaseAdminClient();
+  const { error } = await supabase
+    .from("gallery_selections")
+    .delete()
+    .eq("id", id);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return { deletedId: id };
+}
+
+export async function fetchAdminDriveOriginalServer(
+  password: string,
+  fileId: string,
+  fileName?: string,
+): Promise<Response> {
+  assertAdminPassword(password);
+  const apiKey = getServerEnv("GOOGLE_DRIVE_API_KEY");
+  if (!apiKey) {
+    return new Response(
+      "Missing GOOGLE_DRIVE_API_KEY environment variable on the server.",
+      { status: 500, headers: { "Content-Type": "text/plain" } },
+    );
+  }
+
+  const cleanFileId = fileId.replace(/[^A-Za-z0-9_-]/g, "");
+  if (!cleanFileId) {
+    return new Response("Invalid Google Drive file ID.", {
+      status: 400,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+
+  const mediaUrl = `https://www.googleapis.com/drive/v3/files/${cleanFileId}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(apiKey)}`;
+  const upstream = await fetch(mediaUrl);
+
+  if (!upstream.ok || !upstream.body) {
+    const errText = await upstream.text().catch(() => "");
+    return new Response(
+      errText || `Failed to download original Drive file (${upstream.status}).`,
+      {
+        status: upstream.status >= 400 ? upstream.status : 502,
+        headers: { "Content-Type": "text/plain" },
+      },
+    );
+  }
+
+  const safeName = (fileName || `${cleanFileId}.jpg`).replace(/["\r\n]/g, "");
+  const headers = new Headers();
+  headers.set(
+    "Content-Type",
+    upstream.headers.get("content-type") ?? "application/octet-stream",
+  );
+  headers.set("Content-Disposition", `attachment; filename="${safeName}"`);
+  const contentLength = upstream.headers.get("content-length");
+  if (contentLength) {
+    headers.set("Content-Length", contentLength);
+  }
+
+  return new Response(upstream.body, {
+    status: 200,
+    headers,
+  });
 }

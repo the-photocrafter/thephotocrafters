@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   Copy,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
   FolderOpen,
+  Heart,
   Image as ImageIcon,
   Info,
   Lock,
@@ -23,16 +25,21 @@ import cocoonLogoAsset from "@/assets/cocoon/cocoon-logo.png";
 import {
   extractDriveFolderId,
   normalizeSlug,
+  type AdminGallerySelectionSummary,
   type AdminGallerySummary,
   type DriveGalleryCategory,
   type DriveGalleryPhoto,
   type GalleryBrand,
+  type SelectedGalleryFile,
 } from "@/lib/galleryHelpers";
 import {
   createAdminGallery,
   deleteAdminGallery,
+  deleteAdminSelection,
+  fetchAdminDriveOriginal,
   listAdminGalleries,
   listAdminGalleryPhotos,
+  listAdminGallerySelections,
   updateAdminGallery,
   updateAdminGalleryCover,
   verifyAdminPassword,
@@ -55,6 +62,15 @@ const SUPABASE_SETUP_SQL = `create table if not exists public.client_galleries (
 alter table public.client_galleries add column if not exists cover_photo_id text;
 alter table public.client_galleries enable row level security;`;
 
+const SUPABASE_SELECTIONS_SQL = `create table if not exists public.gallery_selections (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  gallery_id uuid not null references public.client_galleries(id) on delete cascade,
+  client_name text not null,
+  selected_files jsonb not null default '[]'::jsonb
+);
+alter table public.gallery_selections enable row level security;`;
+
 export const Route = createFileRoute("/admin/galleries")({
   head: () => ({
     meta: [
@@ -76,6 +92,42 @@ function formatDisplayDate(dateStr: string | null): string | null {
   });
 }
 
+function formatDateTime(dateStr: string): string {
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function groupFilesByFolder(
+  files: SelectedGalleryFile[],
+): [string, SelectedGalleryFile[]][] {
+  const map = new Map<string, SelectedGalleryFile[]>();
+  for (const file of files) {
+    const folder = file.folder || "Gallery";
+    const list = map.get(folder) ?? [];
+    list.push(file);
+    map.set(folder, list);
+  }
+  return Array.from(map.entries());
+}
+
 function AdminGalleriesPage() {
   const [adminPassword, setAdminPassword] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
@@ -87,6 +139,33 @@ function AdminGalleriesPage() {
   const [galleries, setGalleries] = useState<AdminGallerySummary[]>([]);
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
+
+  // Saved Client Selections State
+  const [selections, setSelections] = useState<AdminGallerySelectionSummary[]>(
+    [],
+  );
+  const [selectionsError, setSelectionsError] = useState<string | null>(null);
+  const [selectionFilterGalleryId, setSelectionFilterGalleryId] = useState<
+    string | null
+  >(null);
+  const [copiedSelectionId, setCopiedSelectionId] = useState<string | null>(
+    null,
+  );
+  const [downloadingFileKey, setDownloadingFileKey] = useState<string | null>(
+    null,
+  );
+  const [zipProgress, setZipProgress] = useState<{
+    selectionId: string;
+    done: number;
+    total: number;
+  } | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [confirmDeleteSelectionId, setConfirmDeleteSelectionId] = useState<
+    string | null
+  >(null);
+  const [deletingSelectionId, setDeletingSelectionId] = useState<string | null>(
+    null,
+  );
 
   // Create / Edit Form State
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -125,19 +204,50 @@ function AdminGalleriesPage() {
 
   const extractedFolderId = extractDriveFolderId(driveInput);
 
+  const selectionCountsByGallery = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const sel of selections) {
+      counts.set(sel.gallery_id, (counts.get(sel.gallery_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [selections]);
+
+  const filteredSelections = useMemo(() => {
+    if (!selectionFilterGalleryId) return selections;
+    return selections.filter((s) => s.gallery_id === selectionFilterGalleryId);
+  }, [selections, selectionFilterGalleryId]);
+
   const loadGalleries = async (password: string) => {
     setListLoading(true);
     setListError(null);
-    try {
-      const items = await listAdminGalleries({ data: { password } });
-      setGalleries(items);
-    } catch (err) {
+    setSelectionsError(null);
+
+    const [galleriesRes, selectionsRes] = await Promise.allSettled([
+      listAdminGalleries({ data: { password } }),
+      listAdminGallerySelections({ data: { password } }),
+    ]);
+
+    if (galleriesRes.status === "fulfilled") {
+      setGalleries(galleriesRes.value);
+    } else {
       setListError(
-        err instanceof Error ? err.message : "Failed to load galleries.",
+        galleriesRes.reason instanceof Error
+          ? galleriesRes.reason.message
+          : "Failed to load galleries.",
       );
-    } finally {
-      setListLoading(false);
     }
+
+    if (selectionsRes.status === "fulfilled") {
+      setSelections(selectionsRes.value);
+    } else {
+      setSelectionsError(
+        selectionsRes.reason instanceof Error
+          ? selectionsRes.reason.message
+          : "Failed to load client selections.",
+      );
+    }
+
+    setListLoading(false);
   };
 
   useEffect(() => {
@@ -188,6 +298,7 @@ function AdminGalleriesPage() {
     setAdminPassword("");
     setIsAuthenticated(false);
     setGalleries([]);
+    setSelections([]);
   };
 
   const handleClientNameChange = (value: string) => {
@@ -364,6 +475,151 @@ function AdminGalleriesPage() {
       );
     } finally {
       setCoverSavingId(null);
+    }
+  };
+
+  const handleCopySelectionFilenames = async (
+    selection: AdminGallerySelectionSummary,
+  ) => {
+    const groups = groupFilesByFolder(selection.selected_files);
+    const text =
+      groups.length <= 1
+        ? selection.selected_files.map((f) => f.name).join("\n")
+        : groups
+            .map(
+              ([folder, files]) =>
+                `[${folder}]\n${files.map((f) => f.name).join("\n")}`,
+            )
+            .join("\n\n");
+
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSelectionId(selection.id);
+      setTimeout(() => {
+        setCopiedSelectionId((cur) => (cur === selection.id ? null : cur));
+      }, 2200);
+    } catch {
+      window.prompt("Copy selected filenames:", text);
+    }
+  };
+
+  const handleDownloadSingleOriginal = async (
+    selectionId: string,
+    file: SelectedGalleryFile,
+  ) => {
+    const key = `${selectionId}:${file.id}`;
+    setDownloadingFileKey(key);
+    setDownloadError(null);
+    try {
+      const response = await fetchAdminDriveOriginal({
+        data: {
+          password: adminPassword,
+          fileId: file.id,
+          fileName: file.name,
+        },
+      });
+      const blob = await response.blob();
+      triggerBlobDownload(blob, file.name);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error
+          ? err.message
+          : `Failed to download original "${file.name}".`,
+      );
+    } finally {
+      setDownloadingFileKey(null);
+    }
+  };
+
+  const handleDownloadSelectionZip = async (
+    selection: AdminGallerySelectionSummary,
+  ) => {
+    if (selection.selected_files.length === 0 || zipProgress) return;
+    setDownloadError(null);
+    setZipProgress({
+      selectionId: selection.id,
+      done: 0,
+      total: selection.selected_files.length,
+    });
+
+    try {
+      const JSZip = (await import("jszip")).default;
+      const zip = new JSZip();
+      const usedPaths = new Set<string>();
+      let completed = 0;
+
+      const makeUniquePath = (folderName: string, fileName: string) => {
+        const cleanFolder = folderName.replace(/[\\/:*?"<>|]/g, "_").trim();
+        const cleanFile = fileName.replace(/[\\/:*?"<>|]/g, "_").trim();
+        let candidate = cleanFolder ? `${cleanFolder}/${cleanFile}` : cleanFile;
+        let counter = 1;
+        while (usedPaths.has(candidate)) {
+          const dotIdx = cleanFile.lastIndexOf(".");
+          const stem = dotIdx > 0 ? cleanFile.slice(0, dotIdx) : cleanFile;
+          const ext = dotIdx > 0 ? cleanFile.slice(dotIdx) : "";
+          const numbered = `${stem} (${counter})${ext}`;
+          candidate = cleanFolder ? `${cleanFolder}/${numbered}` : numbered;
+          counter += 1;
+        }
+        usedPaths.add(candidate);
+        return candidate;
+      };
+
+      const queue = [...selection.selected_files];
+      const concurrency = Math.min(3, queue.length);
+
+      await Promise.all(
+        Array.from({ length: concurrency }, async () => {
+          while (queue.length > 0) {
+            const file = queue.shift();
+            if (!file) break;
+            const res = await fetchAdminDriveOriginal({
+              data: {
+                password: adminPassword,
+                fileId: file.id,
+                fileName: file.name,
+              },
+            });
+            const buffer = await res.arrayBuffer();
+            const zipPath = makeUniquePath(file.folder, file.name);
+            zip.file(zipPath, buffer);
+            completed += 1;
+            setZipProgress({
+              selectionId: selection.id,
+              done: completed,
+              total: selection.selected_files.length,
+            });
+          }
+        }),
+      );
+
+      const zipBlob = await zip.generateAsync({ type: "blob" });
+      const slugPart =
+        selection.gallery_slug || normalizeSlug(selection.client_name) || "client";
+      triggerBlobDownload(zipBlob, `${slugPart}-selected-album.zip`);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error
+          ? err.message
+          : "Failed to bundle originals into ZIP.",
+      );
+    } finally {
+      setZipProgress(null);
+    }
+  };
+
+  const handleDeleteSelection = async (id: string) => {
+    setDeletingSelectionId(id);
+    try {
+      await deleteAdminSelection({ data: { password: adminPassword, id } });
+      setSelections((prev) => prev.filter((s) => s.id !== id));
+      setConfirmDeleteSelectionId(null);
+    } catch (err) {
+      setSelectionsError(
+        err instanceof Error ? err.message : "Failed to delete selection.",
+      );
+    } finally {
+      setDeletingSelectionId(null);
     }
   };
 
@@ -808,6 +1064,27 @@ function AdminGalleriesPage() {
                                   Custom Cover
                                 </span>
                               )}
+                              {(selectionCountsByGallery.get(item.id) ?? 0) >
+                                0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectionFilterGalleryId(item.id);
+                                    document
+                                      .getElementById("saved-selections")
+                                      ?.scrollIntoView({ behavior: "smooth" });
+                                  }}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-rose-200 transition-colors hover:bg-rose-100"
+                                >
+                                  <Heart className="h-2.5 w-2.5 fill-rose-500 text-rose-500" />
+                                  {selectionCountsByGallery.get(item.id)}{" "}
+                                  Selection
+                                  {(selectionCountsByGallery.get(item.id) ?? 0) >
+                                  1
+                                    ? "s"
+                                    : ""}
+                                </button>
+                              )}
                             </div>
 
                             <h3 className="mt-2 font-display text-lg font-semibold text-[#2c3530]">
@@ -912,6 +1189,231 @@ function AdminGalleriesPage() {
             </div>
           </section>
         </div>
+
+        {/* Saved Client Selections Section */}
+        <section
+          id="saved-selections"
+          className="scroll-mt-20 rounded-3xl border border-[#3f5246]/12 bg-white p-6 shadow-sm sm:p-7"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Heart className="h-5 w-5 fill-rose-500 text-rose-500" />
+                <h2 className="font-display text-xl font-semibold text-[#2c3530]">
+                  Saved Client Selections ({filteredSelections.length})
+                </h2>
+              </div>
+              <p className="mt-1 text-xs text-[#5f7367]">
+                Client shortlists submitted via WhatsApp, ready to copy or download as untouched full-resolution Google Drive originals.
+              </p>
+            </div>
+
+            {selectionFilterGalleryId && (
+              <button
+                type="button"
+                onClick={() => setSelectionFilterGalleryId(null)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3f5246]/25 bg-[#eef2ef] px-3.5 py-1.5 text-xs font-semibold text-[#3f5246]"
+              >
+                <X className="h-3.5 w-3.5" />
+                Show All Selections
+              </button>
+            )}
+          </div>
+
+          {selectionsError && (
+            <div className="mt-4 space-y-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800">
+              <p className="font-semibold">{selectionsError}</p>
+              {selectionsError.toLowerCase().includes("gallery_selections") && (
+                <div>
+                  <p className="mb-2 text-red-700">
+                    Run this SQL once in your Supabase SQL Editor to create the selections table:
+                  </p>
+                  <pre className="overflow-x-auto rounded-xl bg-white p-3 font-mono text-[11px] text-[#2c3530]">
+                    {SUPABASE_SELECTIONS_SQL}
+                  </pre>
+                </div>
+              )}
+            </div>
+          )}
+
+          {downloadError && (
+            <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+              {downloadError}
+            </p>
+          )}
+
+          {filteredSelections.length === 0 && !selectionsError ? (
+            <div className="mt-5 rounded-2xl border border-dashed border-[#3f5246]/20 bg-[#faf8f5] px-6 py-12 text-center">
+              <p className="font-display text-base font-semibold text-[#2c3530]">
+                No client selections saved yet
+              </p>
+              <p className="mt-1 text-xs text-[#5f7367]">
+                When a client clicks &ldquo;Send Selection to Studio WhatsApp&rdquo; in their gallery, their selected files appear here automatically.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-5 space-y-4">
+              {filteredSelections.map((sel) => {
+                const grouped = groupFilesByFolder(sel.selected_files);
+                const isZippingThis = zipProgress?.selectionId === sel.id;
+                const isCopiedSel = copiedSelectionId === sel.id;
+                const isConfirmDeleteSel = confirmDeleteSelectionId === sel.id;
+
+                return (
+                  <div
+                    key={sel.id}
+                    className="rounded-2xl border border-[#3f5246]/12 bg-[#faf8f5]/75 p-4 sm:p-5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                              sel.brand === "cocoon"
+                                ? "bg-[#c5b49b]/40 text-[#2c3530]"
+                                : "bg-[#3f5246] text-white"
+                            }`}
+                          >
+                            {sel.brand === "cocoon" ? "Cocoon" : "Weddings"}
+                          </span>
+                          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#3f5246] ring-1 ring-[#3f5246]/15">
+                            {sel.selected_files.length} photo
+                            {sel.selected_files.length === 1 ? "" : "s"}
+                          </span>
+                          <span className="text-xs text-[#5f7367]">
+                            {formatDateTime(sel.created_at)}
+                          </span>
+                        </div>
+
+                        <h3 className="mt-2 font-display text-lg font-semibold text-[#2c3530]">
+                          {sel.client_name}
+                        </h3>
+                        {sel.gallery_slug && (
+                          <div className="text-xs font-mono text-[#5f7367]">
+                            /g/{sel.gallery_slug}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleCopySelectionFilenames(sel)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#3f5246]/20 bg-white px-3 py-2 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef]"
+                        >
+                          {isCopiedSel ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              Copied!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              Copy Filenames
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={
+                            zipProgress !== null ||
+                            sel.selected_files.length === 0
+                          }
+                          onClick={() => handleDownloadSelectionZip(sel)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#3f5246] px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-65"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          {isZippingThis && zipProgress
+                            ? `Zipping ${zipProgress.done}/${zipProgress.total}...`
+                            : "Download Originals (ZIP)"}
+                        </button>
+
+                        {isConfirmDeleteSel ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingSelectionId === sel.id}
+                              onClick={() => handleDeleteSelection(sel.id)}
+                              className="cursor-pointer rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                            >
+                              {deletingSelectionId === sel.id
+                                ? "Deleting..."
+                                : "Confirm"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSelectionId(null)}
+                              className="cursor-pointer rounded-xl border border-black/15 bg-white px-2.5 py-2 text-xs font-semibold text-[#2c3530]/70"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteSelectionId(sel.id)}
+                            title="Delete saved selection"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-red-200 bg-white px-2.5 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Grouped Filenames with Single Original Download Icons */}
+                    <div className="mt-4 space-y-3 border-t border-[#3f5246]/10 pt-3.5">
+                      {grouped.map(([folder, files]) => (
+                        <div key={folder}>
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                            <FolderOpen className="h-3.5 w-3.5" />
+                            <span>
+                              {folder} ({files.length})
+                            </span>
+                          </div>
+                          <div className="mt-2 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                            {files.map((file) => {
+                              const fileKey = `${sel.id}:${file.id}`;
+                              const isDownloadingOne =
+                                downloadingFileKey === fileKey;
+                              return (
+                                <div
+                                  key={fileKey}
+                                  className="flex items-center justify-between gap-2 rounded-xl border border-[#3f5246]/12 bg-white px-3 py-1.5 text-xs"
+                                >
+                                  <span className="truncate font-mono text-[11px] text-[#2c3530]">
+                                    {file.name}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={isDownloadingOne}
+                                    onClick={() =>
+                                      handleDownloadSingleOriginal(sel.id, file)
+                                    }
+                                    title={`Download original ${file.name}`}
+                                    aria-label={`Download original ${file.name}`}
+                                    className="grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-lg text-[#3f5246] transition-colors hover:bg-[#eef2ef] disabled:cursor-wait disabled:opacity-50"
+                                  >
+                                    {isDownloadingOne ? (
+                                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <Download className="h-3.5 w-3.5" />
+                                    )}
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </main>
 
       {/* Set Cover / Edit Hero Modal */}
