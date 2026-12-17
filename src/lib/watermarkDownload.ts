@@ -22,28 +22,51 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function sampleCornerLuminance(
-  ctx: CanvasRenderingContext2D,
+function sampleCornerLuminanceFast(
+  sourceCanvas: HTMLCanvasElement,
   x: number,
   y: number,
   width: number,
   height: number,
 ): number {
+  const sampleSize = 36;
+  const probe = document.createElement("canvas");
+  probe.width = sampleSize;
+  probe.height = sampleSize;
+  const pCtx = probe.getContext("2d");
+  if (!pCtx) return 128;
+
   const safeX = Math.max(0, Math.floor(x));
   const safeY = Math.max(0, Math.floor(y));
-  const safeW = Math.max(1, Math.min(Math.floor(width), ctx.canvas.width - safeX));
-  const safeH = Math.max(1, Math.min(Math.floor(height), ctx.canvas.height - safeY));
+  const safeW = Math.max(
+    1,
+    Math.min(Math.floor(width), sourceCanvas.width - safeX),
+  );
+  const safeH = Math.max(
+    1,
+    Math.min(Math.floor(height), sourceCanvas.height - safeY),
+  );
 
-  const { data } = ctx.getImageData(safeX, safeY, safeW, safeH);
+  // Downscale only the target corner onto a tiny 36x36 canvas for near-instant sampling
+  pCtx.drawImage(
+    sourceCanvas,
+    safeX,
+    safeY,
+    safeW,
+    safeH,
+    0,
+    0,
+    sampleSize,
+    sampleSize,
+  );
+
+  const { data } = pCtx.getImageData(0, 0, sampleSize, sampleSize);
   let totalLuminance = 0;
   let sampleCount = 0;
 
-  // Stride by 4 pixels for fast sampling even on 24MP originals
-  for (let i = 0; i < data.length; i += 16) {
-    const r = data[i];
-    const g = data[i + 1];
-    const b = data[i + 2];
-    totalLuminance += 0.299 * r + 0.587 * g + 0.114 * b;
+  for (let i = 0; i < data.length; i += 4) {
+    totalLuminance +=
+      0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
     sampleCount += 1;
   }
 
@@ -62,7 +85,6 @@ function createTintedLogoCanvas(
   const oCtx = offscreen.getContext("2d");
   if (!oCtx) return offscreen;
 
-  // Apply standard CSS canvas filter plus source-in fallback so Safari/WebKit renders cleanly too
   try {
     oCtx.filter = isDarkCorner ? "brightness(0) invert(1)" : "brightness(0)";
   } catch {
@@ -83,6 +105,7 @@ export async function downloadGalleryPhotoWithWatermark(options: {
   pin?: string;
   fileId: string;
   fileName: string;
+  fastUrl?: string;
   brand: GalleryBrand;
   watermarkDownloads: boolean;
 }) {
@@ -92,6 +115,7 @@ export async function downloadGalleryPhotoWithWatermark(options: {
       pin: options.pin,
       fileId: options.fileId,
       fileName: options.fileName,
+      fastUrl: options.fastUrl,
     },
   });
 
@@ -140,11 +164,12 @@ export async function downloadGalleryPhotoWithWatermark(options: {
       20,
       Math.round(Math.min(canvas.width, canvas.height) * 0.03),
     );
-    const destX = Math.max(0, canvas.width - padding - targetW);
+    // Bottom-left placement matching studio watermark style
+    const destX = padding;
     const destY = Math.max(0, canvas.height - padding - targetH);
 
-    const avgLuminance = sampleCornerLuminance(
-      ctx,
+    const avgLuminance = sampleCornerLuminanceFast(
+      canvas,
       destX,
       destY,
       targetW,
@@ -171,7 +196,7 @@ export async function downloadGalleryPhotoWithWatermark(options: {
           else reject(new Error("Canvas image export failed."));
         },
         "image/jpeg",
-        0.94,
+        0.92,
       );
     });
 

@@ -217,8 +217,10 @@ function buildDrivePhoto(
     thumb400Url: `${baseThumb}=s400`,
     fallbackThumb400Url: `https://drive.google.com/thumbnail?id=${file.id}&sz=w400`,
     gridUrl: `${baseThumb}=s1200`,
+    slideshowUrl: `${baseThumb}=s1600`,
     lightboxUrl: `${baseThumb}=s2400`,
     fallbackGridUrl: `https://drive.google.com/thumbnail?id=${file.id}&sz=w1200`,
+    fallbackSlideshowUrl: `https://drive.google.com/thumbnail?id=${file.id}&sz=w1600`,
     fallbackLightboxUrl: `https://drive.google.com/thumbnail?id=${file.id}&sz=w2400`,
     downloadUrl:
       file.webContentLink ??
@@ -533,6 +535,7 @@ export async function downloadPublicGalleryPhotoServer(data: {
   pin?: string;
   fileId: string;
   fileName?: string;
+  fastUrl?: string;
 }): Promise<Response> {
   const slug = normalizeSlug(data.slug);
   if (!slug) {
@@ -594,8 +597,41 @@ export async function downloadPublicGalleryPhotoServer(data: {
     });
   }
 
-  const mediaUrl = `https://www.googleapis.com/drive/v3/files/${cleanFileId}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(apiKey)}`;
-  const upstream = await fetch(mediaUrl);
+  // When watermark_downloads is enabled, fetch fast crisp =s2400 first to avoid waiting on multi-MB RAWs
+  let upstream: Response | null = null;
+  if (row.watermark_downloads !== false) {
+    const candidateFastUrls = [
+      data.fastUrl &&
+      /^https:\/\/(lh3\.googleusercontent\.com|drive\.google\.com)\//.test(
+        data.fastUrl,
+      )
+        ? data.fastUrl
+        : null,
+      `https://lh3.googleusercontent.com/d/${cleanFileId}=s2400`,
+      `https://drive.google.com/thumbnail?id=${cleanFileId}&sz=w2400`,
+    ].filter((u): u is string => Boolean(u));
+
+    for (const candidateUrl of candidateFastUrls) {
+      try {
+        const fastRes = await fetch(candidateUrl);
+        if (
+          fastRes.ok &&
+          fastRes.body &&
+          (fastRes.headers.get("content-type") ?? "").startsWith("image/")
+        ) {
+          upstream = fastRes;
+          break;
+        }
+      } catch {
+        // Fall through to next URL / alt=media
+      }
+    }
+  }
+
+  if (!upstream) {
+    const mediaUrl = `https://www.googleapis.com/drive/v3/files/${cleanFileId}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(apiKey)}`;
+    upstream = await fetch(mediaUrl);
+  }
 
   if (!upstream.ok || !upstream.body) {
     const errText = await upstream.text().catch(() => "");

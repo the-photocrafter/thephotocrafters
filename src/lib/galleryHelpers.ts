@@ -50,8 +50,10 @@ export interface DriveGalleryPhoto {
   thumb400Url: string;
   fallbackThumb400Url: string;
   gridUrl: string;
+  slideshowUrl: string;
   lightboxUrl: string;
   fallbackGridUrl: string;
+  fallbackSlideshowUrl: string;
   fallbackLightboxUrl: string;
   downloadUrl: string;
   createdTime?: string;

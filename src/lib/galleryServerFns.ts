@@ -30,7 +30,13 @@ export const downloadPublicGalleryPhoto = createServerFn({ method: "POST" })
   .validator(
     (
       input: unknown,
-    ): { slug: string; pin?: string; fileId: string; fileName?: string } => {
+    ): {
+      slug: string;
+      pin?: string;
+      fileId: string;
+      fileName?: string;
+      fastUrl?: string;
+    } => {
       const raw = (input ?? {}) as Record<string, unknown>;
       return {
         slug: normalizeSlug(String(raw.slug ?? "")),
@@ -38,6 +44,8 @@ export const downloadPublicGalleryPhoto = createServerFn({ method: "POST" })
         fileId: String(raw.fileId ?? "").trim(),
         fileName:
           typeof raw.fileName === "string" ? raw.fileName.trim() : undefined,
+        fastUrl:
+          typeof raw.fastUrl === "string" ? raw.fastUrl.trim() : undefined,
       };
     },
   )

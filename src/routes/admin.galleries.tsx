@@ -160,6 +160,21 @@ function groupFilesByFolder(
   return Array.from(map.entries());
 }
 
+interface GroupedClientSelection {
+  id: string;
+  selectionIds: string[];
+  latestCreatedAt: string;
+  gallery_id: string;
+  gallery_slug: string | null;
+  client_name: string;
+  brand: GalleryBrand;
+  submissionCount: number;
+  selected_files: SelectedGalleryFile[];
+  cover_photo_ids: string[];
+  photo_notes: Record<string, string>;
+  client_notes: string[];
+}
+
 function AdminGalleriesPage() {
   const [adminPassword, setAdminPassword] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
@@ -248,18 +263,88 @@ function AdminGalleriesPage() {
 
   const extractedFolderId = extractDriveFolderId(driveInput);
 
-  const selectionCountsByGallery = useMemo(() => {
-    const counts = new Map<string, number>();
+  const groupedSelections = useMemo((): GroupedClientSelection[] => {
+    const groups = new Map<
+      string,
+      {
+        base: GroupedClientSelection;
+        filesById: Map<string, SelectedGalleryFile>;
+        coverSet: Set<string>;
+        noteSet: Set<string>;
+      }
+    >();
+
     for (const sel of selections) {
-      counts.set(sel.gallery_id, (counts.get(sel.gallery_id) ?? 0) + 1);
+      const groupKey =
+        sel.gallery_id || sel.gallery_slug || normalizeSlug(sel.client_name);
+      let entry = groups.get(groupKey);
+      if (!entry) {
+        entry = {
+          base: {
+            id: groupKey,
+            selectionIds: [],
+            latestCreatedAt: sel.created_at,
+            gallery_id: sel.gallery_id,
+            gallery_slug: sel.gallery_slug,
+            client_name: sel.client_name,
+            brand: sel.brand,
+            submissionCount: 0,
+            selected_files: [],
+            cover_photo_ids: [],
+            photo_notes: {},
+            client_notes: [],
+          },
+          filesById: new Map(),
+          coverSet: new Set(),
+          noteSet: new Set(),
+        };
+        groups.set(groupKey, entry);
+      }
+
+      entry.base.selectionIds.push(sel.id);
+      entry.base.submissionCount += 1;
+
+      for (const file of sel.selected_files) {
+        if (!entry.filesById.has(file.id)) {
+          entry.filesById.set(file.id, file);
+        }
+      }
+      for (const coverId of sel.cover_photo_ids) {
+        entry.coverSet.add(coverId);
+      }
+      for (const [fid, noteText] of Object.entries(sel.photo_notes)) {
+        if (!entry.base.photo_notes[fid] && noteText.trim()) {
+          entry.base.photo_notes[fid] = noteText.trim();
+        }
+      }
+      if (sel.client_note?.trim() && !entry.noteSet.has(sel.client_note.trim())) {
+        const cleanNote = sel.client_note.trim();
+        entry.noteSet.add(cleanNote);
+        entry.base.client_notes.push(cleanNote);
+      }
     }
-    return counts;
+
+    return Array.from(groups.values()).map((entry) => ({
+      ...entry.base,
+      selected_files: Array.from(entry.filesById.values()),
+      cover_photo_ids: Array.from(entry.coverSet),
+    }));
   }, [selections]);
 
+  const selectionCountsByGallery = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const grp of groupedSelections) {
+      counts.set(grp.gallery_id, grp.selected_files.length);
+    }
+    return counts;
+  }, [groupedSelections]);
+
   const filteredSelections = useMemo(() => {
-    if (!selectionFilterGalleryId) return selections;
-    return selections.filter((s) => s.gallery_id === selectionFilterGalleryId);
-  }, [selections, selectionFilterGalleryId]);
+    if (!selectionFilterGalleryId) return groupedSelections;
+    return groupedSelections.filter(
+      (s) => s.gallery_id === selectionFilterGalleryId,
+    );
+  }, [groupedSelections, selectionFilterGalleryId]);
 
   const loadGalleries = async (password: string) => {
     setListLoading(true);
@@ -578,7 +663,7 @@ function AdminGalleriesPage() {
   };
 
   const handleCopySelectionFilenames = async (
-    selection: AdminGallerySelectionSummary,
+    selection: GroupedClientSelection,
   ) => {
     const groups = groupFilesByFolder(selection.selected_files);
     const text =
@@ -631,7 +716,7 @@ function AdminGalleriesPage() {
   };
 
   const handleDownloadSelectionZip = async (
-    selection: AdminGallerySelectionSummary,
+    selection: GroupedClientSelection,
   ) => {
     if (selection.selected_files.length === 0 || zipProgress) return;
     setDownloadError(null);
@@ -707,11 +792,19 @@ function AdminGalleriesPage() {
     }
   };
 
-  const handleDeleteSelection = async (id: string) => {
-    setDeletingSelectionId(id);
+  const handleDeleteSelectionGroup = async (
+    groupId: string,
+    selectionIds: string[],
+  ) => {
+    setDeletingSelectionId(groupId);
     try {
-      await deleteAdminSelection({ data: { password: adminPassword, id } });
-      setSelections((prev) => prev.filter((s) => s.id !== id));
+      await Promise.all(
+        selectionIds.map((id) =>
+          deleteAdminSelection({ data: { password: adminPassword, id } }),
+        ),
+      );
+      const deletedSet = new Set(selectionIds);
+      setSelections((prev) => prev.filter((s) => !deletedSet.has(s.id)));
       setConfirmDeleteSelectionId(null);
     } catch (err) {
       setSelectionsError(
@@ -1313,12 +1406,7 @@ function AdminGalleriesPage() {
                                   className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-rose-200 transition-colors hover:bg-rose-100"
                                 >
                                   <Heart className="h-2.5 w-2.5 fill-rose-500 text-rose-500" />
-                                  {selectionCountsByGallery.get(item.id)}{" "}
-                                  Selection
-                                  {(selectionCountsByGallery.get(item.id) ?? 0) >
-                                  1
-                                    ? "s"
-                                    : ""}
+                                  {selectionCountsByGallery.get(item.id)} Selected
                                 </button>
                               )}
                             </div>
@@ -1756,11 +1844,16 @@ function AdminGalleriesPage() {
                             {sel.brand === "cocoon" ? "Cocoon" : "Weddings"}
                           </span>
                           <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#3f5246] ring-1 ring-[#3f5246]/15">
-                            {sel.selected_files.length} photo
+                            {sel.selected_files.length} unique photo
                             {sel.selected_files.length === 1 ? "" : "s"}
                           </span>
+                          {sel.submissionCount > 1 && (
+                            <span className="rounded-full bg-[#eef2ef] px-2.5 py-0.5 text-[10px] font-semibold text-[#5f7367]">
+                              {sel.submissionCount} submissions merged
+                            </span>
+                          )}
                           <span className="text-xs text-[#5f7367]">
-                            {formatDateTime(sel.created_at)}
+                            Latest: {formatDateTime(sel.latestCreatedAt)}
                           </span>
                         </div>
 
@@ -1813,7 +1906,12 @@ function AdminGalleriesPage() {
                             <button
                               type="button"
                               disabled={deletingSelectionId === sel.id}
-                              onClick={() => handleDeleteSelection(sel.id)}
+                              onClick={() =>
+                                handleDeleteSelectionGroup(
+                                  sel.id,
+                                  sel.selectionIds,
+                                )
+                              }
                               className="cursor-pointer rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
                             >
                               {deletingSelectionId === sel.id
@@ -1842,15 +1940,17 @@ function AdminGalleriesPage() {
                     </div>
 
                     {/* Client Note Callout */}
-                    {sel.client_note && (
+                    {sel.client_notes.length > 0 && (
                       <div className="mt-3 rounded-2xl border border-[#c5b49b]/50 bg-white px-4 py-3 text-xs text-[#2c3530]">
                         <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#5f7367]">
                           <MessageSquare className="h-3 w-3 text-[#3f5246]" />
                           Client Note for Studio
                         </div>
-                        <p className="mt-1 leading-relaxed text-[#2c3530]/85">
-                          {sel.client_note}
-                        </p>
+                        <div className="mt-1 space-y-1 leading-relaxed text-[#2c3530]/85">
+                          {sel.client_notes.map((note, idx) => (
+                            <p key={idx}>{note}</p>
+                          ))}
+                        </div>
                       </div>
                     )}
 

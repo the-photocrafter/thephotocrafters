@@ -4,6 +4,7 @@ import {
   ArrowUpDown,
   CalendarClock,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -34,6 +35,13 @@ import {
   saveGallerySelection,
 } from "@/lib/galleryServerFns";
 import { downloadGalleryPhotoWithWatermark } from "@/lib/watermarkDownload";
+
+const SORT_LABELS: Record<GallerySortOrder, string> = {
+  name_asc: "Name A–Z",
+  name_desc: "Name Z–A",
+  newest: "Newest First",
+  oldest: "Oldest First",
+};
 
 const rawStudioWhatsApp = import.meta.env.VITE_STUDIO_WHATSAPP_NUMBER;
 const STUDIO_WHATSAPP_NUMBER =
@@ -517,7 +525,7 @@ function ClientGalleryPage() {
     });
   }, [visiblePhotos.length]);
 
-  // Ambient Slideshow auto-advance
+  // Ambient Slideshow auto-advance (snappy interval)
   useEffect(() => {
     if (!isSlideshowPlaying || lightboxIndex === null || visiblePhotos.length <= 1) {
       return;
@@ -527,9 +535,27 @@ function ClientGalleryPage() {
         if (prev === null || visiblePhotos.length === 0) return null;
         return (prev + 1) % visiblePhotos.length;
       });
-    }, 4200);
+    }, 3600);
     return () => clearInterval(timer);
   }, [isSlideshowPlaying, lightboxIndex, visiblePhotos.length]);
+
+  // Background preload next 3 upcoming slideshow/lightbox images (=s1600)
+  useEffect(() => {
+    if (lightboxIndex === null || visiblePhotos.length <= 1) return;
+    const preloaded: HTMLImageElement[] = [];
+    for (let offset = 1; offset <= Math.min(3, visiblePhotos.length - 1); offset++) {
+      const nextPhoto =
+        visiblePhotos[(lightboxIndex + offset) % visiblePhotos.length];
+      if (!nextPhoto) continue;
+      const img = new Image();
+      img.referrerPolicy = "no-referrer";
+      img.src = nextPhoto.slideshowUrl;
+      preloaded.push(img);
+    }
+    return () => {
+      preloaded.length = 0;
+    };
+  }, [lightboxIndex, visiblePhotos]);
 
   useEffect(() => {
     if (lightboxIndex === null) {
@@ -590,6 +616,7 @@ function ClientGalleryPage() {
         pin: unlockedPin,
         fileId: photo.id,
         fileName: photo.name,
+        fastUrl: photo.lightboxUrl,
         brand: galleryState.meta.brand,
         watermarkDownloads: galleryState.meta.watermark_downloads,
       });
@@ -1016,12 +1043,6 @@ function ClientGalleryPage() {
             {meta.client_name}
           </h1>
 
-          <p className="mt-1.5 line-clamp-2 max-w-xl text-xs leading-relaxed text-white/85 sm:mt-2 sm:text-sm md:line-clamp-none">
-            {isGuestView
-              ? "Relive the celebration highlights in full resolution, sort moments by timeline, or enjoy the ambient slideshow."
-              : "Tap the heart icon on your favourite frames to shortlist photos, mark album covers with a star, and submit your completed album selection."}
-          </p>
-
           <div className="mt-4 flex flex-wrap gap-2.5 sm:mt-5 sm:gap-3">
             <a
               href="#gallery-grid"
@@ -1046,13 +1067,6 @@ function ClientGalleryPage() {
         </div>
       </section>
 
-      {/* Locked Selection Calm Banner */}
-      {!isGuestView && meta.selection_locked && (
-        <div className="border-b border-[#c5b49b]/40 bg-[#eef2ef] px-4 py-3 text-center text-xs font-medium text-[#2c3530] sm:text-sm">
-          Album selection completed &amp; locked. Contact our studio if you wish to add more photos.
-        </div>
-      )}
-
       {/* Sticky Editorial Toolbar */}
       <nav
         aria-label="Gallery toolbar"
@@ -1062,9 +1076,9 @@ function ClientGalleryPage() {
             : "border-[#435648]/10 bg-[#f6f7f5]/94"
         }`}
       >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-8 sm:py-3">
           {/* Left: Event Category Tabs */}
-          <div className="no-scrollbar flex max-w-full flex-1 items-center gap-2 overflow-x-auto">
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto sm:gap-2">
             <button
               type="button"
               onClick={() => setActiveCategoryId("all")}
@@ -1117,22 +1131,24 @@ function ClientGalleryPage() {
               </span>
             )}
 
-            <label className="inline-flex items-center gap-1.5 rounded-full border border-[#3f5246]/18 bg-white px-3 py-1.5 text-xs font-semibold text-[#2c3530]">
-              <ArrowUpDown className="h-3.5 w-3.5 text-[#5f7367]" />
+            <div className="relative inline-flex shrink-0 items-center gap-1 rounded-full border border-[#3f5246]/18 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#2c3530] sm:gap-1.5 sm:px-3">
+              <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-[#5f7367]" />
+              <span className="hidden sm:inline">{SORT_LABELS[sortOrder]}</span>
+              <ChevronDown className="h-3 w-3 shrink-0 text-[#5f7367]" />
               <select
                 aria-label="Sort photos"
                 value={sortOrder}
                 onChange={(e) =>
                   setSortOrder(normalizeSortOrder(e.target.value))
                 }
-                className="cursor-pointer bg-transparent pr-1 text-xs font-semibold text-[#2c3530] outline-none"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
               >
                 <option value="name_asc">Name A–Z</option>
                 <option value="name_desc">Name Z–A</option>
                 <option value="newest">Newest First</option>
                 <option value="oldest">Oldest First</option>
               </select>
-            </label>
+            </div>
 
             {visiblePhotos.length > 0 && (
               <button
@@ -1398,12 +1414,31 @@ function ClientGalleryPage() {
         )}
       </main>
 
+      {/* Subtle Bottom Instructions & Selection Status Above Footer */}
+      <div className="mx-auto max-w-2xl px-6 pb-8 text-center">
+        <p className="text-xs leading-relaxed text-[#5f7367] sm:text-sm">
+          {isGuestView
+            ? "Browse moments by ceremony, switch sort order, or launch the full-screen slideshow to relive the celebration."
+            : meta.selection_locked
+              ? "Contact our studio if you wish to unlock or add additional frames to your album selection."
+              : "Tap the heart icon on your favourite frames to shortlist photos, mark album covers with a star, and submit your completed selection from the Selection drawer."}
+        </p>
+        {!isGuestView && meta.selection_locked && (
+          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#c5b49b]/60 bg-[#eef2ef] px-3.5 py-1 text-[11px] font-semibold text-[#3f5246]">
+            <Check className="h-3 w-3" />
+            Selection Submitted
+          </div>
+        )}
+      </div>
+
       {/* Studio Footer */}
       <footer
-        className={`mt-12 border-t px-6 py-10 text-center text-xs ${
+        className={`border-t px-6 pt-10 text-center text-xs ${
+          !isGuestView && favoritePhotos.length > 0 ? "pb-32" : "pb-14"
+        } ${
           isCocoon
-            ? "border-[#3f5246]/10 bg-[#faf8f5] pb-24 text-[#5f7367] sm:pb-12"
-            : "border-[#435648]/10 bg-white pb-24 text-[#2c3530]/60 sm:pb-12"
+            ? "border-[#3f5246]/10 bg-[#faf8f5] text-[#5f7367]"
+            : "border-[#435648]/10 bg-white text-[#2c3530]/60"
         }`}
       >
         <div className="mx-auto flex max-w-4xl flex-col items-center gap-3">
@@ -1413,7 +1448,7 @@ function ClientGalleryPage() {
             className="h-9 w-auto object-contain"
           />
           <p>
-            Delivered with care by{" "}
+            Crafted from{" "}
             <Link
               to={isCocoon ? "/cocoon" : "/"}
               className="font-semibold text-[#3f5246] underline underline-offset-4"
@@ -1657,8 +1692,8 @@ function ClientGalleryPage() {
               className="relative flex max-h-[80vh] max-w-full items-center justify-center animate-in fade-in duration-300"
             >
               <DriveImage
-                src={activeLightboxPhoto.lightboxUrl}
-                fallbackSrc={activeLightboxPhoto.fallbackLightboxUrl}
+                src={activeLightboxPhoto.slideshowUrl}
+                fallbackSrc={activeLightboxPhoto.fallbackSlideshowUrl}
                 alt={activeLightboxPhoto.name}
                 loading="eager"
                 disableSaveGestures={!meta.allow_downloads}
@@ -1669,7 +1704,7 @@ function ClientGalleryPage() {
                   src={overlayLogoSrc}
                   alt=""
                   aria-hidden="true"
-                  className="pointer-events-none absolute bottom-3 right-3 w-[15%] max-w-[130px] brightness-0 invert opacity-80 drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)]"
+                  className="pointer-events-none absolute bottom-3 left-3 w-[15%] max-w-[130px] brightness-0 invert opacity-80 drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)]"
                 />
               )}
             </div>
