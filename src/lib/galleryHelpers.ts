@@ -9,6 +9,7 @@ export interface ClientGalleryRecord {
   brand: GalleryBrand;
   pin_code: string | null;
   event_date: string | null;
+  cover_photo_id: string | null;
 }
 
 export interface AdminGallerySummary {
@@ -21,6 +22,7 @@ export interface AdminGallerySummary {
   has_pin: boolean;
   pin_code: string | null;
   event_date: string | null;
+  cover_photo_id: string | null;
 }
 
 export interface DriveGalleryPhoto {
@@ -28,6 +30,8 @@ export interface DriveGalleryPhoto {
   name: string;
   category: string;
   categoryId: string;
+  thumb400Url: string;
+  fallbackThumb400Url: string;
   gridUrl: string;
   lightboxUrl: string;
   fallbackGridUrl: string;
@@ -48,6 +52,10 @@ export interface PublicGalleryMeta {
   slug: string;
   brand: GalleryBrand;
   event_date: string | null;
+  cover_photo_id: string | null;
+  og_image_url: string;
+  og_image_width?: number;
+  og_image_height?: number;
 }
 
 export type PublicGalleryResponse =

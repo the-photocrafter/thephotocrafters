@@ -22,8 +22,10 @@ import {
  *   drive_folder_id text not null,
  *   brand text not null default 'weddings' check (brand in ('weddings', 'cocoon')),
  *   pin_code text,
- *   event_date text
+ *   event_date text,
+ *   cover_photo_id text
  * );
+ * alter table public.client_galleries add column if not exists cover_photo_id text;
  * alter table public.client_galleries enable row level security;
  */
 
@@ -120,6 +122,8 @@ function buildDrivePhoto(
     name: file.name,
     category,
     categoryId,
+    thumb400Url: `${baseThumb}=s400`,
+    fallbackThumb400Url: `https://drive.google.com/thumbnail?id=${file.id}&sz=w400`,
     gridUrl: `${baseThumb}=s1200`,
     lightboxUrl: `${baseThumb}=s2400`,
     fallbackGridUrl: `https://drive.google.com/thumbnail?id=${file.id}&sz=w1200`,
@@ -250,6 +254,60 @@ export async function syncDriveGalleryFolder(driveFolderInput: string): Promise<
   return { categories, photos };
 }
 
+async function getFirstDriveCoverPhoto(
+  driveFolderInput: string,
+): Promise<{ id: string; width?: number; height?: number } | null> {
+  const apiKey = getServerEnv("GOOGLE_DRIVE_API_KEY");
+  if (!apiKey) return null;
+  const rootFolderId = extractDriveFolderId(driveFolderInput);
+  if (!rootFolderId) return null;
+
+  try {
+    const rootItems = await listDriveFolderFiles(rootFolderId, apiKey);
+    const rootImages = rootItems
+      .filter((item) => item.mimeType?.startsWith("image/"))
+      .sort(naturalNameCompare);
+    if (rootImages[0]) {
+      const first = buildDrivePhoto(rootImages[0], "Gallery", "root");
+      return { id: first.id, width: first.width, height: first.height };
+    }
+    const subFolders = rootItems
+      .filter((item) => item.mimeType === DRIVE_FOLDER_MIME)
+      .sort(naturalNameCompare);
+    for (const folder of subFolders) {
+      const files = await listDriveFolderFiles(folder.id, apiKey);
+      const images = files
+        .filter((f) => f.mimeType?.startsWith("image/"))
+        .sort(naturalNameCompare);
+      if (images[0]) {
+        const first = buildDrivePhoto(images[0], folder.name, folder.id);
+        return { id: first.id, width: first.width, height: first.height };
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function getScaledS1200Dimensions(width?: number, height?: number) {
+  if (!width || !height || width <= 0 || height <= 0) {
+    return { og_image_width: undefined, og_image_height: undefined };
+  }
+  const longest = Math.max(width, height);
+  const scale = 1200 / longest;
+  return {
+    og_image_width: Math.round(width * scale),
+    og_image_height: Math.round(height * scale),
+  };
+}
+
+function getDefaultBrandOgImage(brand: GalleryBrand): string {
+  return brand === "cocoon"
+    ? "https://www.photocrafters.in/og-cocoon.jpg"
+    : "https://www.photocrafters.in/og-weddings.jpg";
+}
+
 export async function getPublicGalleryServer(data: {
   slug: string;
   pin?: string;
@@ -284,32 +342,77 @@ export async function getPublicGalleryServer(data: {
     return { status: "not_found" };
   }
 
-  const meta: PublicGalleryMeta = {
-    client_name: row.client_name,
-    slug: row.slug,
-    brand: row.brand === "cocoon" ? "cocoon" : "weddings",
-    event_date: row.event_date,
-  };
+  const brand: GalleryBrand = row.brand === "cocoon" ? "cocoon" : "weddings";
+  const customCoverId = row.cover_photo_id?.trim() || null;
 
   const expectedPin = row.pin_code?.trim();
-  if (expectedPin) {
-    if (!data.pin) {
-      return { status: "pin_required", meta };
+  if (expectedPin && (!data.pin || data.pin.trim() !== expectedPin)) {
+    let coverIdForOg = customCoverId;
+    let coverDims: { id: string; width?: number; height?: number } | null =
+      null;
+    if (!coverIdForOg) {
+      coverDims = await getFirstDriveCoverPhoto(row.drive_folder_id);
+      coverIdForOg = coverDims?.id ?? null;
     }
-    if (data.pin.trim() !== expectedPin) {
-      return { status: "pin_required", invalidPin: true, meta };
-    }
+    const ogImageUrl = coverIdForOg
+      ? `https://lh3.googleusercontent.com/d/${coverIdForOg}=s1200`
+      : getDefaultBrandOgImage(brand);
+
+    return {
+      status: "pin_required",
+      invalidPin: Boolean(data.pin && data.pin.trim() !== expectedPin),
+      meta: {
+        client_name: row.client_name,
+        slug: row.slug,
+        brand,
+        event_date: row.event_date,
+        cover_photo_id: customCoverId,
+        og_image_url: ogImageUrl,
+        ...getScaledS1200Dimensions(coverDims?.width, coverDims?.height),
+      },
+    };
   }
 
   try {
     const { categories, photos } = await syncDriveGalleryFolder(
       row.drive_folder_id,
     );
-    return { status: "ok", meta, categories, photos };
+    const chosenHero = customCoverId
+      ? photos.find((p) => p.id === customCoverId) ?? photos[0]
+      : photos[0];
+    const heroPhotoId = customCoverId ?? chosenHero?.id ?? null;
+    const ogImageUrl = heroPhotoId
+      ? `https://lh3.googleusercontent.com/d/${heroPhotoId}=s1200`
+      : getDefaultBrandOgImage(brand);
+
+    return {
+      status: "ok",
+      meta: {
+        client_name: row.client_name,
+        slug: row.slug,
+        brand,
+        event_date: row.event_date,
+        cover_photo_id: customCoverId,
+        og_image_url: ogImageUrl,
+        ...getScaledS1200Dimensions(chosenHero?.width, chosenHero?.height),
+      },
+      categories,
+      photos,
+    };
   } catch (err) {
+    const fallbackOg = customCoverId
+      ? `https://lh3.googleusercontent.com/d/${customCoverId}=s1200`
+      : getDefaultBrandOgImage(brand);
     return {
       status: "error",
-      meta,
+      meta: {
+        client_name: row.client_name,
+        slug: row.slug,
+        brand,
+        event_date: row.event_date,
+        cover_photo_id: customCoverId,
+        og_image_url: fallbackOg,
+      },
       message:
         err instanceof Error
           ? err.message
@@ -333,6 +436,21 @@ export function verifyAdminPasswordServer(password: string): {
   }
 }
 
+function mapRowToAdminSummary(row: ClientGalleryRecord): AdminGallerySummary {
+  return {
+    id: row.id,
+    created_at: row.created_at,
+    client_name: row.client_name,
+    slug: row.slug,
+    drive_folder_id: row.drive_folder_id,
+    brand: row.brand === "cocoon" ? "cocoon" : "weddings",
+    has_pin: Boolean(row.pin_code?.trim()),
+    pin_code: row.pin_code,
+    event_date: row.event_date,
+    cover_photo_id: row.cover_photo_id ?? null,
+  };
+}
+
 export async function listAdminGalleriesServer(
   password: string,
 ): Promise<AdminGallerySummary[]> {
@@ -347,17 +465,7 @@ export async function listAdminGalleriesServer(
     throw new Error(error.message);
   }
 
-  return ((rows ?? []) as ClientGalleryRecord[]).map((row) => ({
-    id: row.id,
-    created_at: row.created_at,
-    client_name: row.client_name,
-    slug: row.slug,
-    drive_folder_id: row.drive_folder_id,
-    brand: row.brand === "cocoon" ? "cocoon" : "weddings",
-    has_pin: Boolean(row.pin_code?.trim()),
-    pin_code: row.pin_code,
-    event_date: row.event_date,
-  }));
+  return ((rows ?? []) as ClientGalleryRecord[]).map(mapRowToAdminSummary);
 }
 
 export async function createAdminGalleryServer(data: {
@@ -409,17 +517,7 @@ export async function createAdminGalleryServer(data: {
     throw new Error(error.message);
   }
 
-  return {
-    id: inserted.id,
-    created_at: inserted.created_at,
-    client_name: inserted.client_name,
-    slug: inserted.slug,
-    drive_folder_id: inserted.drive_folder_id,
-    brand: inserted.brand === "cocoon" ? "cocoon" : "weddings",
-    has_pin: Boolean(inserted.pin_code?.trim()),
-    pin_code: inserted.pin_code,
-    event_date: inserted.event_date,
-  };
+  return mapRowToAdminSummary(inserted);
 }
 
 export async function updateAdminGalleryServer(data: {
@@ -474,17 +572,42 @@ export async function updateAdminGalleryServer(data: {
     throw new Error(error.message);
   }
 
-  return {
-    id: updated.id,
-    created_at: updated.created_at,
-    client_name: updated.client_name,
-    slug: updated.slug,
-    drive_folder_id: updated.drive_folder_id,
-    brand: updated.brand === "cocoon" ? "cocoon" : "weddings",
-    has_pin: Boolean(updated.pin_code?.trim()),
-    pin_code: updated.pin_code,
-    event_date: updated.event_date,
-  };
+  return mapRowToAdminSummary(updated);
+}
+
+export async function listAdminGalleryPhotosServer(
+  password: string,
+  driveFolderInput: string,
+): Promise<{
+  categories: DriveGalleryCategory[];
+  photos: DriveGalleryPhoto[];
+}> {
+  assertAdminPassword(password);
+  return syncDriveGalleryFolder(driveFolderInput);
+}
+
+export async function updateAdminGalleryCoverServer(
+  password: string,
+  id: string,
+  coverPhotoId: string | null,
+): Promise<AdminGallerySummary> {
+  assertAdminPassword(password);
+  if (!id) throw new Error("Gallery ID is required.");
+
+  const cleanCoverId = coverPhotoId ? coverPhotoId.trim() : null;
+  const supabase = getSupabaseAdminClient();
+  const { data: updated, error } = await supabase
+    .from("client_galleries")
+    .update({ cover_photo_id: cleanCoverId || null })
+    .eq("id", id)
+    .select("*")
+    .single<ClientGalleryRecord>();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return mapRowToAdminSummary(updated);
 }
 
 export async function deleteAdminGalleryServer(

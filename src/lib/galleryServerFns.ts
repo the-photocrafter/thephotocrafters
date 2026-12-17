@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import {
   normalizeSlug,
   type AdminGallerySummary,
+  type DriveGalleryCategory,
+  type DriveGalleryPhoto,
   type GalleryBrand,
   type PublicGalleryResponse,
 } from "./galleryHelpers";
@@ -114,4 +116,55 @@ export const deleteAdminGallery = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ deletedId: string }> => {
     const { deleteAdminGalleryServer } = await import("@/server/driveGallery");
     return deleteAdminGalleryServer(data.password, data.id);
+  });
+
+export const listAdminGalleryPhotos = createServerFn({ method: "POST" })
+  .validator(
+    (input: unknown): { password: string; driveFolderInput: string } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      return {
+        password: String(raw.password ?? ""),
+        driveFolderInput: String(raw.driveFolderInput ?? "").trim(),
+      };
+    },
+  )
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      categories: DriveGalleryCategory[];
+      photos: DriveGalleryPhoto[];
+    }> => {
+      const { listAdminGalleryPhotosServer } = await import(
+        "@/server/driveGallery"
+      );
+      return listAdminGalleryPhotosServer(data.password, data.driveFolderInput);
+    },
+  );
+
+export const updateAdminGalleryCover = createServerFn({ method: "POST" })
+  .validator(
+    (
+      input: unknown,
+    ): { password: string; id: string; coverPhotoId: string | null } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      return {
+        password: String(raw.password ?? ""),
+        id: String(raw.id ?? "").trim(),
+        coverPhotoId:
+          typeof raw.coverPhotoId === "string" && raw.coverPhotoId.trim()
+            ? raw.coverPhotoId.trim()
+            : null,
+      };
+    },
+  )
+  .handler(async ({ data }): Promise<AdminGallerySummary> => {
+    const { updateAdminGalleryCoverServer } = await import(
+      "@/server/driveGallery"
+    );
+    return updateAdminGalleryCoverServer(
+      data.password,
+      data.id,
+      data.coverPhotoId,
+    );
   });

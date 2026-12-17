@@ -28,29 +28,56 @@ export const Route = createFileRoute("/g/$slug")({
   loader: async ({ params }) => {
     return await getPublicGallery({ data: { slug: params.slug } });
   },
-  head: ({ loaderData }) => {
+  head: ({ loaderData, params }) => {
     const metaInfo =
       loaderData && "meta" in loaderData && loaderData.meta
         ? loaderData.meta
         : undefined;
-    const brandName =
-      metaInfo?.brand === "cocoon"
-        ? "Cocoon by The Crafters"
-        : "The Photocrafters";
+    const isCocoonBrand = metaInfo?.brand === "cocoon";
     const title = metaInfo
-      ? `${metaInfo.client_name} | ${brandName}`
-      : "Private Client Gallery | The Photocrafters";
+      ? `${metaInfo.client_name} | ${
+          isCocoonBrand
+            ? "Cocoon by The Crafters"
+            : "Gallery by The Photocrafters"
+        }`
+      : "Private Client Gallery | Gallery by The Photocrafters";
+
+    const formattedDate = formatEventDate(metaInfo?.event_date);
+    const description = formattedDate
+      ? `Relive the beautiful moments from ${formattedDate}. Tap to view your private gallery, download your favourite frames, and shortlist photos for your album.`
+      : "Tap to view your private gallery, download your favourite frames, and shortlist photos for your album.";
+
+    const ogImage =
+      metaInfo?.og_image_url ??
+      (isCocoonBrand
+        ? "https://www.photocrafters.in/og-cocoon.jpg"
+        : "https://www.photocrafters.in/og-weddings.jpg");
+    const pageUrl = `https://www.photocrafters.in/g/${metaInfo?.slug ?? params.slug}`;
 
     return {
       meta: [
         { title },
         { name: "robots", content: "noindex, nofollow" },
+        { name: "description", content: description },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
+        { property: "og:type", content: "website" },
+        { property: "og:url", content: pageUrl },
+        { property: "og:image", content: ogImage },
+        { property: "og:image:secure_url", content: ogImage },
+        { property: "og:image:type", content: "image/jpeg" },
         {
-          name: "description",
-          content: metaInfo
-            ? `Private client photo gallery for ${metaInfo.client_name} by ${brandName}.`
-            : "Private client photo gallery.",
+          property: "og:image:width",
+          content: String(metaInfo?.og_image_width ?? 1200),
         },
+        {
+          property: "og:image:height",
+          content: String(metaInfo?.og_image_height ?? 800),
+        },
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
+        { name: "twitter:image", content: ogImage },
       ],
     };
   },
@@ -449,7 +476,20 @@ Gallery Link: ${galleryUrl}`;
 
   /* ---------- Unlocked Client Gallery ---------- */
   const { meta } = galleryState;
-  const coverPhoto = photos[0];
+  const coverPhoto =
+    (meta.cover_photo_id
+      ? photos.find((p) => p.id === meta.cover_photo_id)
+      : undefined) ?? photos[0];
+  const heroSrc = coverPhoto
+    ? coverPhoto.lightboxUrl
+    : meta.cover_photo_id
+      ? `https://lh3.googleusercontent.com/d/${meta.cover_photo_id}=s2400`
+      : null;
+  const heroFallbackSrc = coverPhoto
+    ? coverPhoto.fallbackLightboxUrl
+    : meta.cover_photo_id
+      ? `https://drive.google.com/thumbnail?id=${meta.cover_photo_id}&sz=w2400`
+      : null;
   const formattedEventDate = formatEventDate(meta.event_date);
 
   return (
@@ -461,38 +501,38 @@ Gallery Link: ${galleryUrl}`;
       }`}
     >
       {/* Full-Bleed Hero Banner */}
-      <section className="relative flex min-h-[58vh] w-full items-end overflow-hidden bg-[#2c3530] sm:min-h-[68vh]">
-        {coverPhoto && (
+      <section className="relative flex min-h-[72vh] w-full flex-col justify-end overflow-hidden bg-[#2c3530] sm:min-h-[68vh] md:min-h-[74vh]">
+        {heroSrc && heroFallbackSrc && (
           <DriveImage
-            src={coverPhoto.lightboxUrl}
-            fallbackSrc={coverPhoto.fallbackLightboxUrl}
+            src={heroSrc}
+            fallbackSrc={heroFallbackSrc}
             alt={meta.client_name}
             loading="eager"
-            className="absolute inset-0 h-full w-full object-cover object-center"
+            className="absolute inset-0 h-full w-full object-cover object-[50%_20%]"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />
 
         {/* Top Brand Header inside Hero */}
-        <div className="absolute inset-x-0 top-0 z-10 mx-auto flex max-w-7xl items-center justify-between px-4 py-5 sm:px-8">
+        <div className="absolute inset-x-0 top-0 z-10 mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-8 sm:py-5">
           <Link
             to={isCocoon ? "/cocoon" : "/"}
-            className="inline-flex items-center gap-2.5 rounded-full bg-white/90 px-4 py-2 shadow-sm backdrop-blur-md transition-transform hover:scale-[1.02]"
+            className="inline-flex items-center gap-2 rounded-full bg-white/90 px-3.5 py-1.5 shadow-sm backdrop-blur-md transition-transform hover:scale-[1.02] sm:gap-2.5 sm:px-4 sm:py-2"
           >
             {isCocoon ? (
               <img
                 src={cocoonLogoAsset}
                 alt="Cocoon by The Crafters"
-                className="h-7 w-auto object-contain"
+                className="h-6 w-auto object-contain sm:h-7"
               />
             ) : (
               <>
                 <img
                   src={logoAsset}
                   alt="The Photocrafters"
-                  className="h-7 w-7 object-contain"
+                  className="h-6 w-6 object-contain sm:h-7 sm:w-7"
                 />
-                <span className="font-display text-sm font-semibold text-[#435648]">
+                <span className="font-display text-xs font-semibold text-[#435648] sm:text-sm">
                   the photocrafters
                 </span>
               </>
@@ -502,10 +542,10 @@ Gallery Link: ${galleryUrl}`;
           <button
             type="button"
             onClick={() => setIsDrawerOpen(true)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-xs font-semibold text-[#2c3530] shadow-sm backdrop-blur-md transition-transform hover:scale-[1.02]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-[11px] font-semibold text-[#2c3530] shadow-sm backdrop-blur-md transition-transform hover:scale-[1.02] sm:gap-2 sm:px-4 sm:py-2 sm:text-xs"
           >
             <Heart
-              className={`h-4 w-4 ${
+              className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${
                 favoritePhotos.length > 0
                   ? "fill-rose-500 text-rose-500"
                   : "text-[#3f5246]"
@@ -515,34 +555,34 @@ Gallery Link: ${galleryUrl}`;
           </button>
         </div>
 
-        {/* Hero Typography */}
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-10 pt-28 text-white sm:px-8 sm:pb-14">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/85">
-            <span className="rounded-full border border-white/30 bg-white/10 px-3 py-1 backdrop-blur-sm">
+        {/* Hero Typography (pinned cleanly to bottom on mobile so faces stay clear above) */}
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-6 pt-28 text-white md:px-10 md:pb-12">
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/85 sm:gap-2 sm:text-[11px]">
+            <span className="rounded-full border border-white/30 bg-white/10 px-2.5 py-0.5 backdrop-blur-sm sm:px-3 sm:py-1">
               {isCocoon ? "Cocoon by The Crafters" : "The Photocrafters"}
             </span>
             {formattedEventDate && (
-              <span className="rounded-full border border-white/25 bg-black/25 px-3 py-1 backdrop-blur-sm">
+              <span className="rounded-full border border-white/25 bg-black/25 px-2.5 py-0.5 backdrop-blur-sm sm:px-3 sm:py-1">
                 {formattedEventDate}
               </span>
             )}
-            <span className="rounded-full border border-white/25 bg-black/25 px-3 py-1 backdrop-blur-sm">
+            <span className="rounded-full border border-white/25 bg-black/25 px-2.5 py-0.5 backdrop-blur-sm sm:px-3 sm:py-1">
               {photos.length} Photos
             </span>
           </div>
 
-          <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight sm:text-5xl lg:text-6xl">
+          <h1 className="mt-2.5 font-display text-3xl font-semibold tracking-tight sm:mt-3 sm:text-4xl md:text-6xl">
             {meta.client_name}
           </h1>
 
-          <p className="mt-2 max-w-xl text-sm text-white/80 sm:text-base">
+          <p className="mt-1.5 line-clamp-2 max-w-xl text-xs leading-relaxed text-white/85 sm:mt-2 sm:text-sm md:line-clamp-none">
             Tap the heart icon on your favourite frames to shortlist photos for your album and send them directly to our studio.
           </p>
 
-          <div className="mt-6 flex flex-wrap gap-3">
+          <div className="mt-4 flex flex-wrap gap-2.5 sm:mt-5 sm:gap-3">
             <a
               href="#gallery-grid"
-              className="rounded-2xl bg-white px-6 py-3 text-sm font-semibold text-[#2c3530] shadow-lg transition-transform hover:scale-[1.02]"
+              className="rounded-2xl bg-white px-5 py-2.5 text-xs font-semibold text-[#2c3530] shadow-lg transition-transform hover:scale-[1.02] sm:px-6 sm:py-3 sm:text-sm"
             >
               Explore Gallery ↓
             </a>
@@ -550,7 +590,7 @@ Gallery Link: ${galleryUrl}`;
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/35 bg-white/15 px-5 py-3 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/25"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/35 bg-white/15 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/25 sm:px-5 sm:py-3 sm:text-sm"
               >
                 <Heart className="h-4 w-4 fill-rose-400 text-rose-400" />
                 Review {favoritePhotos.length} Selected

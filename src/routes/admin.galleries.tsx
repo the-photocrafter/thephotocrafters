@@ -7,13 +7,16 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
+  Image as ImageIcon,
   Info,
   Lock,
   LogOut,
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Trash2,
+  X,
 } from "lucide-react";
 import logoAsset from "@/assets/logo.png";
 import cocoonLogoAsset from "@/assets/cocoon/cocoon-logo.png";
@@ -21,13 +24,17 @@ import {
   extractDriveFolderId,
   normalizeSlug,
   type AdminGallerySummary,
+  type DriveGalleryCategory,
+  type DriveGalleryPhoto,
   type GalleryBrand,
 } from "@/lib/galleryHelpers";
 import {
   createAdminGallery,
   deleteAdminGallery,
   listAdminGalleries,
+  listAdminGalleryPhotos,
   updateAdminGallery,
+  updateAdminGalleryCover,
   verifyAdminPassword,
 } from "@/lib/galleryServerFns";
 
@@ -42,8 +49,10 @@ const SUPABASE_SETUP_SQL = `create table if not exists public.client_galleries (
   drive_folder_id text not null,
   brand text not null default 'weddings' check (brand in ('weddings', 'cocoon')),
   pin_code text,
-  event_date text
+  event_date text,
+  cover_photo_id text
 );
+alter table public.client_galleries add column if not exists cover_photo_id text;
 alter table public.client_galleries enable row level security;`;
 
 export const Route = createFileRoute("/admin/galleries")({
@@ -95,6 +104,24 @@ function AdminGalleriesPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Hero / Cover Picker Modal State
+  const [coverModalGallery, setCoverModalGallery] =
+    useState<AdminGallerySummary | null>(null);
+  const [coverModalLoading, setCoverModalLoading] = useState(false);
+  const [coverModalError, setCoverModalError] = useState<string | null>(null);
+  const [coverModalPhotos, setCoverModalPhotos] = useState<DriveGalleryPhoto[]>(
+    [],
+  );
+  const [coverModalCategories, setCoverModalCategories] = useState<
+    DriveGalleryCategory[]
+  >([]);
+  const [coverModalCategoryId, setCoverModalCategoryId] =
+    useState<string>("all");
+  const [coverSavingId, setCoverSavingId] = useState<string | null>(null);
+  const [coverSavedMessage, setCoverSavedMessage] = useState<string | null>(
+    null,
+  );
 
   const extractedFolderId = extractDriveFolderId(driveInput);
 
@@ -276,6 +303,67 @@ function AdminGalleriesPage() {
       );
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleOpenCoverModal = async (item: AdminGallerySummary) => {
+    setCoverModalGallery(item);
+    setCoverModalLoading(true);
+    setCoverModalError(null);
+    setCoverModalPhotos([]);
+    setCoverModalCategories([]);
+    setCoverModalCategoryId("all");
+    setCoverSavedMessage(null);
+
+    try {
+      const res = await listAdminGalleryPhotos({
+        data: {
+          password: adminPassword,
+          driveFolderInput: item.drive_folder_id,
+        },
+      });
+      setCoverModalCategories(res.categories);
+      setCoverModalPhotos(res.photos);
+    } catch (err) {
+      setCoverModalError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load Google Drive photos for this folder.",
+      );
+    } finally {
+      setCoverModalLoading(false);
+    }
+  };
+
+  const handleSaveCoverPhoto = async (photoId: string | null) => {
+    if (!coverModalGallery) return;
+    setCoverSavingId(photoId ?? "reset");
+    setCoverModalError(null);
+    setCoverSavedMessage(null);
+
+    try {
+      const updated = await updateAdminGalleryCover({
+        data: {
+          password: adminPassword,
+          id: coverModalGallery.id,
+          coverPhotoId: photoId,
+        },
+      });
+      setGalleries((prev) =>
+        prev.map((g) => (g.id === updated.id ? updated : g)),
+      );
+      setCoverModalGallery(updated);
+      setCoverSavedMessage(
+        photoId
+          ? "Custom hero cover photo saved!"
+          : "Reset hero cover to the first photo in the folder.",
+      );
+    } catch (err) {
+      setCoverModalError(
+        err instanceof Error ? err.message : "Failed to update cover photo.",
+      );
+    } finally {
+      setCoverSavingId(null);
     }
   };
 
@@ -714,6 +802,12 @@ function AdminGalleriesPage() {
                                   {formattedDate}
                                 </span>
                               )}
+                              {item.cover_photo_id && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#c5b49b]/70 bg-white px-2.5 py-0.5 text-[10px] font-semibold text-[#3f5246]">
+                                  <ImageIcon className="h-2.5 w-2.5" />
+                                  Custom Cover
+                                </span>
+                              )}
                             </div>
 
                             <h3 className="mt-2 font-display text-lg font-semibold text-[#2c3530]">
@@ -732,6 +826,15 @@ function AdminGalleriesPage() {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenCoverModal(item)}
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#3f5246]/25 bg-[#eef2ef]/70 px-3 py-2 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef]"
+                            >
+                              <ImageIcon className="h-3.5 w-3.5" />
+                              Set Cover / Edit Hero
+                            </button>
+
                             <button
                               type="button"
                               onClick={() => handleCopyLink(item)}
@@ -810,6 +913,190 @@ function AdminGalleriesPage() {
           </section>
         </div>
       </main>
+
+      {/* Set Cover / Edit Hero Modal */}
+      {coverModalGallery && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Choose cover photo for ${coverModalGallery.client_name}`}
+          onClick={() => setCoverModalGallery(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-[#faf8f5] text-[#2c3530] shadow-2xl"
+          >
+            {/* Modal Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3f5246]/12 bg-white px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <h2 className="font-display text-lg font-semibold sm:text-xl">
+                  Choose Hero Cover — {coverModalGallery.client_name}
+                </h2>
+                <p className="text-xs text-[#5f7367]">
+                  Click any photo below to set it as the full-bleed hero banner &amp; WhatsApp preview thumbnail.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {coverModalGallery.cover_photo_id && (
+                  <button
+                    type="button"
+                    disabled={coverSavingId !== null}
+                    onClick={() => handleSaveCoverPhoto(null)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#3f5246]/25 bg-[#faf8f5] px-3 py-2 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef] disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset to First Photo
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCoverModalGallery(null)}
+                  aria-label="Close cover selector"
+                  className="grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-[#3f5246]/15 bg-white text-[#2c3530] hover:bg-[#eef2ef]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Category Filter & Status Banner */}
+            {(coverModalCategories.length > 0 ||
+              coverSavedMessage ||
+              coverModalError) && (
+              <div className="space-y-2.5 border-b border-[#3f5246]/10 bg-white/80 px-5 py-3 sm:px-6">
+                {coverModalCategories.length > 0 && (
+                  <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
+                    <button
+                      type="button"
+                      onClick={() => setCoverModalCategoryId("all")}
+                      className={`shrink-0 cursor-pointer rounded-full px-3 py-1 text-xs font-semibold ${
+                        coverModalCategoryId === "all"
+                          ? "bg-[#3f5246] text-white"
+                          : "border border-[#3f5246]/15 bg-white text-[#2c3530]/80"
+                      }`}
+                    >
+                      All ({coverModalPhotos.length})
+                    </button>
+                    {coverModalCategories.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setCoverModalCategoryId(cat.id)}
+                        className={`shrink-0 cursor-pointer rounded-full px-3 py-1 text-xs font-semibold ${
+                          coverModalCategoryId === cat.id
+                            ? "bg-[#3f5246] text-white"
+                            : "border border-[#3f5246]/15 bg-white text-[#2c3530]/80"
+                        }`}
+                      >
+                        {cat.name} ({cat.count})
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {coverSavedMessage && (
+                  <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800">
+                    <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>{coverSavedMessage}</span>
+                  </div>
+                )}
+
+                {coverModalError && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700">
+                    {coverModalError}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Thumbnail Grid (=s400) */}
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+              {coverModalLoading ? (
+                <div className="flex flex-col items-center justify-center py-20 text-sm text-[#5f7367]">
+                  <RefreshCw className="mb-3 h-6 w-6 animate-spin text-[#3f5246]" />
+                  Loading photos from Google Drive...
+                </div>
+              ) : coverModalPhotos.length === 0 && !coverModalError ? (
+                <div className="rounded-2xl border border-dashed border-[#3f5246]/25 bg-white p-12 text-center text-sm text-[#5f7367]">
+                  No images found in this Google Drive folder.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                  {coverModalPhotos
+                    .filter(
+                      (p) =>
+                        coverModalCategoryId === "all" ||
+                        p.categoryId === coverModalCategoryId,
+                    )
+                    .map((photo, idx) => {
+                      const activeCoverId =
+                        coverModalGallery.cover_photo_id ??
+                        coverModalPhotos[0]?.id;
+                      const isSelected = photo.id === activeCoverId;
+                      const isSaving = coverSavingId === photo.id;
+                      const isDefaultFirst =
+                        !coverModalGallery.cover_photo_id && idx === 0;
+
+                      return (
+                        <button
+                          key={photo.id}
+                          type="button"
+                          disabled={coverSavingId !== null}
+                          onClick={() => handleSaveCoverPhoto(photo.id)}
+                          className={`group relative cursor-pointer overflow-hidden rounded-2xl border text-left transition-all ${
+                            isSelected
+                              ? "border-[#3f5246] ring-3 ring-[#3f5246] shadow-lg"
+                              : "border-[#3f5246]/12 hover:border-[#3f5246]/50 hover:shadow-md"
+                          } disabled:cursor-wait`}
+                        >
+                          <div className="aspect-[4/3] w-full overflow-hidden bg-[#eef2ef]">
+                            <img
+                              src={photo.thumb400Url}
+                              alt={photo.name}
+                              loading="lazy"
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (img.src !== photo.fallbackThumb400Url) {
+                                  img.src = photo.fallbackThumb400Url;
+                                }
+                              }}
+                              className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+                            />
+                          </div>
+
+                          <div className="bg-white px-2.5 py-2">
+                            <div className="truncate text-[11px] font-semibold text-[#2c3530]">
+                              {photo.name}
+                            </div>
+                            <div className="text-[10px] text-[#5f7367]">
+                              {photo.category}
+                            </div>
+                          </div>
+
+                          {isSelected && (
+                            <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-[#3f5246] px-2.5 py-1 text-[10px] font-semibold text-white shadow-md">
+                              <Check className="h-3 w-3" />
+                              {isDefaultFirst ? "Default Hero" : "Selected Cover"}
+                            </span>
+                          )}
+
+                          {isSaving && (
+                            <div className="absolute inset-0 grid place-items-center bg-black/35 text-xs font-semibold text-white backdrop-blur-[1px]">
+                              Saving...
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
