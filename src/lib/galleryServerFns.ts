@@ -1,0 +1,117 @@
+import { createServerFn } from "@tanstack/react-start";
+import {
+  normalizeSlug,
+  type AdminGallerySummary,
+  type GalleryBrand,
+  type PublicGalleryResponse,
+} from "./galleryHelpers";
+
+export const getPublicGallery = createServerFn({ method: "POST" })
+  .validator((input: unknown): { slug: string; pin?: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return {
+      slug: normalizeSlug(String(raw.slug ?? "")),
+      pin: typeof raw.pin === "string" ? raw.pin.trim() : undefined,
+    };
+  })
+  .handler(async ({ data }): Promise<PublicGalleryResponse> => {
+    const { getPublicGalleryServer } = await import("@/server/driveGallery");
+    return getPublicGalleryServer(data);
+  });
+
+export const verifyAdminPassword = createServerFn({ method: "POST" })
+  .validator((input: unknown): { password: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return { password: String(raw.password ?? "") };
+  })
+  .handler(async ({ data }): Promise<{ ok: boolean; error?: string }> => {
+    const { verifyAdminPasswordServer } = await import("@/server/driveGallery");
+    return verifyAdminPasswordServer(data.password);
+  });
+
+export const listAdminGalleries = createServerFn({ method: "POST" })
+  .validator((input: unknown): { password: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return { password: String(raw.password ?? "") };
+  })
+  .handler(async ({ data }): Promise<AdminGallerySummary[]> => {
+    const { listAdminGalleriesServer } = await import("@/server/driveGallery");
+    return listAdminGalleriesServer(data.password);
+  });
+
+export const createAdminGallery = createServerFn({ method: "POST" })
+  .validator(
+    (
+      input: unknown,
+    ): {
+      password: string;
+      clientName: string;
+      slug: string;
+      driveFolderInput: string;
+      brand: GalleryBrand;
+      pinCode?: string;
+      eventDate?: string;
+    } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      return {
+        password: String(raw.password ?? ""),
+        clientName: String(raw.clientName ?? "").trim(),
+        slug: normalizeSlug(String(raw.slug ?? "")),
+        driveFolderInput: String(raw.driveFolderInput ?? "").trim(),
+        brand: raw.brand === "cocoon" ? "cocoon" : "weddings",
+        pinCode: typeof raw.pinCode === "string" ? raw.pinCode.trim() : undefined,
+        eventDate:
+          typeof raw.eventDate === "string" ? raw.eventDate.trim() : undefined,
+      };
+    },
+  )
+  .handler(async ({ data }): Promise<AdminGallerySummary> => {
+    const { createAdminGalleryServer } = await import("@/server/driveGallery");
+    return createAdminGalleryServer(data);
+  });
+
+export const updateAdminGallery = createServerFn({ method: "POST" })
+  .validator(
+    (
+      input: unknown,
+    ): {
+      password: string;
+      id: string;
+      clientName: string;
+      slug: string;
+      driveFolderInput: string;
+      brand: GalleryBrand;
+      pinCode?: string;
+      eventDate?: string;
+    } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      return {
+        password: String(raw.password ?? ""),
+        id: String(raw.id ?? "").trim(),
+        clientName: String(raw.clientName ?? "").trim(),
+        slug: normalizeSlug(String(raw.slug ?? "")),
+        driveFolderInput: String(raw.driveFolderInput ?? "").trim(),
+        brand: raw.brand === "cocoon" ? "cocoon" : "weddings",
+        pinCode: typeof raw.pinCode === "string" ? raw.pinCode.trim() : undefined,
+        eventDate:
+          typeof raw.eventDate === "string" ? raw.eventDate.trim() : undefined,
+      };
+    },
+  )
+  .handler(async ({ data }): Promise<AdminGallerySummary> => {
+    const { updateAdminGalleryServer } = await import("@/server/driveGallery");
+    return updateAdminGalleryServer(data);
+  });
+
+export const deleteAdminGallery = createServerFn({ method: "POST" })
+  .validator((input: unknown): { password: string; id: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return {
+      password: String(raw.password ?? ""),
+      id: String(raw.id ?? "").trim(),
+    };
+  })
+  .handler(async ({ data }): Promise<{ deletedId: string }> => {
+    const { deleteAdminGalleryServer } = await import("@/server/driveGallery");
+    return deleteAdminGalleryServer(data.password, data.id);
+  });

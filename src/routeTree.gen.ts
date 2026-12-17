@@ -13,8 +13,10 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CocoonRouteImport } from './routes/cocoon'
 import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as PackagesRouteImport } from './routes/packages'
+import { Route as AdminGalleriesRouteImport } from './routes/admin.galleries'
 import { Route as BlogIndexRouteImport } from './routes/blog/index'
 import { Route as BlogPostSlugRouteImport } from './routes/blog/$postSlug'
+import { Route as GSlugRouteImport } from './routes/g.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -36,6 +38,11 @@ const PackagesRoute = PackagesRouteImport.update({
   path: '/packages',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminGalleriesRoute = AdminGalleriesRouteImport.update({
+  id: '/admin/galleries',
+  path: '/admin/galleries',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BlogIndexRoute = BlogIndexRouteImport.update({
   id: '/blog/',
   path: '/blog/',
@@ -46,13 +53,20 @@ const BlogPostSlugRoute = BlogPostSlugRouteImport.update({
   path: '/blog/$postSlug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GSlugRoute = GSlugRouteImport.update({
+  id: '/g/$slug',
+  path: '/g/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/cocoon': typeof CocoonRoute
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
+  '/admin/galleries': typeof AdminGalleriesRoute
   '/blog/$postSlug': typeof BlogPostSlugRoute
+  '/g/$slug': typeof GSlugRoute
   '/blog/': typeof BlogIndexRoute
 }
 export interface FileRoutesByTo {
@@ -60,7 +74,9 @@ export interface FileRoutesByTo {
   '/cocoon': typeof CocoonRoute
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
+  '/admin/galleries': typeof AdminGalleriesRoute
   '/blog/$postSlug': typeof BlogPostSlugRoute
+  '/g/$slug': typeof GSlugRoute
   '/blog': typeof BlogIndexRoute
 }
 export interface FileRoutesById {
@@ -69,22 +85,41 @@ export interface FileRoutesById {
   '/cocoon': typeof CocoonRoute
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
+  '/admin/galleries': typeof AdminGalleriesRoute
   '/blog/$postSlug': typeof BlogPostSlugRoute
+  '/g/$slug': typeof GSlugRoute
   '/blog/': typeof BlogIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/cocoon' | '/gallery' | '/packages' | '/blog/$postSlug' | '/blog/'
+    | '/'
+    | '/cocoon'
+    | '/gallery'
+    | '/packages'
+    | '/admin/galleries'
+    | '/blog/$postSlug'
+    | '/g/$slug'
+    | '/blog/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/cocoon' | '/gallery' | '/packages' | '/blog/$postSlug' | '/blog'
+  to:
+    | '/'
+    | '/cocoon'
+    | '/gallery'
+    | '/packages'
+    | '/admin/galleries'
+    | '/blog/$postSlug'
+    | '/g/$slug'
+    | '/blog'
   id:
     | '__root__'
     | '/'
     | '/cocoon'
     | '/gallery'
     | '/packages'
+    | '/admin/galleries'
     | '/blog/$postSlug'
+    | '/g/$slug'
     | '/blog/'
   fileRoutesById: FileRoutesById
 }
@@ -93,7 +128,9 @@ export interface RootRouteChildren {
   CocoonRoute: typeof CocoonRoute
   GalleryRoute: typeof GalleryRoute
   PackagesRoute: typeof PackagesRoute
+  AdminGalleriesRoute: typeof AdminGalleriesRoute
   BlogPostSlugRoute: typeof BlogPostSlugRoute
+  GSlugRoute: typeof GSlugRoute
   BlogIndexRoute: typeof BlogIndexRoute
 }
 
@@ -127,6 +164,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PackagesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/galleries': {
+      id: '/admin/galleries'
+      path: '/admin/galleries'
+      fullPath: '/admin/galleries'
+      preLoaderRoute: typeof AdminGalleriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/blog/': {
       id: '/blog/'
       path: '/blog'
@@ -141,6 +185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BlogPostSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/g/$slug': {
+      id: '/g/$slug'
+      path: '/g/$slug'
+      fullPath: '/g/$slug'
+      preLoaderRoute: typeof GSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -149,7 +200,9 @@ const rootRouteChildren: RootRouteChildren = {
   CocoonRoute: CocoonRoute,
   GalleryRoute: GalleryRoute,
   PackagesRoute: PackagesRoute,
+  AdminGalleriesRoute: AdminGalleriesRoute,
   BlogPostSlugRoute: BlogPostSlugRoute,
+  GSlugRoute: GSlugRoute,
   BlogIndexRoute: BlogIndexRoute,
 }
 export const routeTree = rootRouteImport
