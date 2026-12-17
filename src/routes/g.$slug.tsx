@@ -191,8 +191,10 @@ function DownloadQualityMenu({
   return (
     <div
       role="menu"
+      onMouseDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className={`absolute rounded-2xl border border-white/15 bg-[#1d2420]/95 p-1.5 text-left text-xs text-white shadow-2xl backdrop-blur-md ${className}`}
+      className={`pointer-events-auto absolute z-50 rounded-2xl border border-white/15 bg-[#1d2420]/95 p-1.5 text-left text-xs text-white shadow-2xl backdrop-blur-md ${className}`}
     >
       <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">
         Download Photo
@@ -200,6 +202,7 @@ function DownloadQualityMenu({
       <button
         type="button"
         role="menuitem"
+        onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           onSelect("original");
@@ -214,6 +217,7 @@ function DownloadQualityMenu({
       <button
         type="button"
         role="menuitem"
+        onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           onSelect("web");
@@ -318,6 +322,10 @@ function ClientGalleryPage() {
 
   const touchStartX = useRef<number | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeDesktopCardMenuRef = useRef<HTMLDivElement | null>(null);
+  const activeMobileCardMenuRef = useRef<HTMLDivElement | null>(null);
+  const lightboxDownloadMenuRef = useRef<HTMLDivElement | null>(null);
+  const lightboxShareMenuRef = useRef<HTMLDivElement | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -674,23 +682,54 @@ function ClientGalleryPage() {
     toggleFavorite,
   ]);
 
-  // Close open download/share menus on outside click or Escape
+  // Close open download/share menus on outside pointerdown or Escape
   useEffect(() => {
     if (!cardDownloadMenuId && !lightboxDownloadMenuOpen && !isShareOpen) {
       return;
     }
-    const closeMenus = () => {
-      setCardDownloadMenuId(null);
-      setLightboxDownloadMenuOpen(false);
-      setIsShareOpen(false);
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+
+      if (cardDownloadMenuId) {
+        const insideDesktopMenu =
+          activeDesktopCardMenuRef.current !== null &&
+          activeDesktopCardMenuRef.current.contains(target);
+        const insideMobileMenu =
+          activeMobileCardMenuRef.current !== null &&
+          activeMobileCardMenuRef.current.contains(target);
+        if (!insideDesktopMenu && !insideMobileMenu) {
+          setCardDownloadMenuId(null);
+        }
+      }
+
+      if (
+        lightboxDownloadMenuOpen &&
+        lightboxDownloadMenuRef.current &&
+        !lightboxDownloadMenuRef.current.contains(target)
+      ) {
+        setLightboxDownloadMenuOpen(false);
+      }
+
+      if (
+        isShareOpen &&
+        lightboxShareMenuRef.current &&
+        !lightboxShareMenuRef.current.contains(target)
+      ) {
+        setIsShareOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeMenus();
+      if (e.key === "Escape") {
+        setCardDownloadMenuId(null);
+        setLightboxDownloadMenuOpen(false);
+        setIsShareOpen(false);
+      }
     };
-    document.addEventListener("click", closeMenus);
+    document.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("click", closeMenus);
+      document.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [cardDownloadMenuId, lightboxDownloadMenuOpen, isShareOpen]);
@@ -1328,14 +1367,16 @@ function ClientGalleryPage() {
               return (
                 <div
                   key={photo.id}
-                  className="group relative break-inside-avoid overflow-hidden rounded-2xl bg-[#eef2ef]/70 shadow-xs transition-shadow duration-300 hover:shadow-lg"
+                  className={`group relative break-inside-avoid rounded-2xl bg-[#eef2ef]/70 shadow-xs transition-shadow duration-300 hover:shadow-lg ${
+                    isMenuOpen ? "z-30" : ""
+                  }`}
                   style={aspectStyle}
                 >
                   <button
                     type="button"
                     onClick={() => setLightboxIndex(idx)}
                     aria-label={`Open ${photo.name}`}
-                    className="block h-full w-full cursor-zoom-in text-left"
+                    className="block h-full w-full cursor-zoom-in overflow-hidden rounded-2xl text-left"
                   >
                     <DriveImage
                       src={photo.gridUrl}
@@ -1375,7 +1416,9 @@ function ClientGalleryPage() {
 
                   {/* Desktop Floating Glassmorphic Action Bar */}
                   <div
-                    className={`pointer-events-none absolute right-2 top-2 z-10 hidden items-center gap-1 rounded-full bg-black/50 p-1 backdrop-blur-md transition-all duration-200 sm:flex ${
+                    className={`pointer-events-none absolute right-2 top-2 hidden items-center gap-1 rounded-full bg-black/50 p-1 backdrop-blur-md transition-all duration-200 sm:flex ${
+                      isMenuOpen ? "z-40" : "z-10"
+                    } ${
                       isFav || isCover || hasNote || isMenuOpen || isDownloading
                         ? "opacity-100"
                         : "opacity-0 group-hover:opacity-100"
@@ -1442,35 +1485,56 @@ function ClientGalleryPage() {
                     )}
 
                     {meta.allow_downloads && (
-                      <button
-                        type="button"
-                        disabled={downloadingState !== null}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setCardDownloadMenuId((curr) =>
-                            curr === photo.id ? null : photo.id,
-                          );
-                        }}
-                        aria-expanded={isMenuOpen}
-                        aria-haspopup="menu"
-                        title={`Download ${photo.name}`}
-                        aria-label={`Download ${photo.name}`}
-                        className={`pointer-events-auto grid h-7 w-7 cursor-pointer place-items-center rounded-full transition-colors disabled:opacity-50 ${
-                          isMenuOpen
-                            ? "bg-white text-[#2c3530]"
-                            : "text-white hover:bg-white/20"
-                        }`}
+                      <div
+                        ref={isMenuOpen ? activeDesktopCardMenuRef : undefined}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => e.stopPropagation()}
+                        className="pointer-events-auto relative"
                       >
-                        <Download
-                          className={`h-3.5 w-3.5 ${isDownloading ? "animate-pulse" : ""}`}
-                        />
-                      </button>
+                        <button
+                          type="button"
+                          disabled={downloadingState !== null}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCardDownloadMenuId((curr) =>
+                              curr === photo.id ? null : photo.id,
+                            );
+                          }}
+                          aria-expanded={isMenuOpen}
+                          aria-haspopup="menu"
+                          title={`Download ${photo.name}`}
+                          aria-label={`Download ${photo.name}`}
+                          className={`grid h-7 w-7 cursor-pointer place-items-center rounded-full transition-colors disabled:opacity-50 ${
+                            isMenuOpen
+                              ? "bg-white text-[#2c3530]"
+                              : "text-white hover:bg-white/20"
+                          }`}
+                        >
+                          <Download
+                            className={`h-3.5 w-3.5 ${isDownloading ? "animate-pulse" : ""}`}
+                          />
+                        </button>
+
+                        {isMenuOpen && (
+                          <DownloadQualityMenu
+                            className="right-0 top-9 w-56"
+                            onSelect={(quality) =>
+                              handleDownloadPhoto(photo, quality)
+                            }
+                          />
+                        )}
+                      </div>
                     )}
                   </div>
 
                   {/* Mobile Compact Bottom-Right Pill Strip (does not cover faces) */}
                   {(canEditSelection || meta.allow_downloads) && (
-                    <div className="pointer-events-auto absolute bottom-2 right-2 z-10 flex items-center gap-1 rounded-full bg-black/55 p-1 backdrop-blur-md sm:hidden">
+                    <div
+                      className={`pointer-events-auto absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-black/55 p-1 backdrop-blur-md sm:hidden ${
+                        isMenuOpen ? "z-40" : "z-10"
+                      }`}
+                    >
                       {canEditSelection && (
                         <>
                           <button
@@ -1510,35 +1574,47 @@ function ClientGalleryPage() {
                       )}
 
                       {meta.allow_downloads && (
-                        <button
-                          type="button"
-                          disabled={downloadingState !== null}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setCardDownloadMenuId((curr) =>
-                              curr === photo.id ? null : photo.id,
-                            );
-                          }}
-                          aria-expanded={isMenuOpen}
-                          aria-haspopup="menu"
-                          aria-label={`Download ${photo.name}`}
-                          className={`grid h-7 w-7 cursor-pointer place-items-center rounded-full disabled:opacity-50 ${
-                            isMenuOpen ? "bg-white text-[#2c3530]" : "text-white"
-                          }`}
+                        <div
+                          ref={isMenuOpen ? activeMobileCardMenuRef : undefined}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="pointer-events-auto relative"
                         >
-                          <Download
-                            className={`h-3.5 w-3.5 ${isDownloading ? "animate-pulse" : ""}`}
-                          />
-                        </button>
+                          <button
+                            type="button"
+                            disabled={downloadingState !== null}
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCardDownloadMenuId((curr) =>
+                                curr === photo.id ? null : photo.id,
+                              );
+                            }}
+                            aria-expanded={isMenuOpen}
+                            aria-haspopup="menu"
+                            aria-label={`Download ${photo.name}`}
+                            className={`grid h-7 w-7 cursor-pointer place-items-center rounded-full disabled:opacity-50 ${
+                              isMenuOpen
+                                ? "bg-white text-[#2c3530]"
+                                : "text-white"
+                            }`}
+                          >
+                            <Download
+                              className={`h-3.5 w-3.5 ${isDownloading ? "animate-pulse" : ""}`}
+                            />
+                          </button>
+
+                          {isMenuOpen && (
+                            <DownloadQualityMenu
+                              className="bottom-9 right-0 w-[min(210px,calc(100vw-2rem))]"
+                              onSelect={(quality) =>
+                                handleDownloadPhoto(photo, quality)
+                              }
+                            />
+                          )}
+                        </div>
                       )}
                     </div>
-                  )}
-
-                  {meta.allow_downloads && isMenuOpen && (
-                    <DownloadQualityMenu
-                      className="bottom-11 right-2 z-20 w-[min(210px,calc(100%-1rem))] sm:bottom-auto sm:top-11 sm:w-56"
-                      onSelect={(quality) => handleDownloadPhoto(photo, quality)}
-                    />
                   )}
 
                   {isDownloading && downloadingState && (
@@ -1736,75 +1812,88 @@ function ClientGalleryPage() {
                 </span>
               </button>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLightboxDownloadMenuOpen(false);
-                  setIsShareOpen((v) => !v);
-                }}
-                aria-label="Share photo"
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20"
+              <div
+                ref={lightboxShareMenuRef}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className="relative"
               >
-                <Share2 className="h-3.5 w-3.5" />
-              </button>
-
-              {isShareOpen && (
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute right-0 top-12 z-30 w-60 rounded-2xl border border-white/15 bg-[#1d2420] p-2.5 text-xs shadow-2xl"
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightboxDownloadMenuOpen(false);
+                    setIsShareOpen((v) => !v);
+                  }}
+                  aria-label="Share photo"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20"
                 >
-                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">
-                    Share &amp; Promote
+                  <Share2 className="h-3.5 w-3.5" />
+                </button>
+
+                {isShareOpen && (
+                  <div
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
+                    className="pointer-events-auto absolute right-0 top-12 z-50 w-60 rounded-2xl border border-white/15 bg-[#1d2420] p-2.5 text-xs shadow-2xl"
+                  >
+                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">
+                      Share &amp; Promote
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSharePhoto("whatsapp")}
+                      className="mt-1 flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-white hover:bg-white/10"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
+                      Share on WhatsApp
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSharePhoto("caption")}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-white hover:bg-white/10"
+                    >
+                      {shareCopied ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          Copied Caption!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5 text-white/80" />
+                          Copy Instagram Caption
+                        </>
+                      )}
+                    </button>
+                    {typeof navigator !== "undefined" &&
+                      typeof navigator.share === "function" && (
+                        <button
+                          type="button"
+                          onClick={() => handleSharePhoto("native")}
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-white hover:bg-white/10"
+                        >
+                          <Share2 className="h-3.5 w-3.5 text-white/80" />
+                          More Share Options...
+                        </button>
+                      )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleSharePhoto("whatsapp")}
-                    className="mt-1 flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-white hover:bg-white/10"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
-                    Share on WhatsApp
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSharePhoto("caption")}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-white hover:bg-white/10"
-                  >
-                    {shareCopied ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-400" />
-                        Copied Caption!
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5 text-white/80" />
-                        Copy Instagram Caption
-                      </>
-                    )}
-                  </button>
-                  {typeof navigator !== "undefined" &&
-                    typeof navigator.share === "function" && (
-                      <button
-                        type="button"
-                        onClick={() => handleSharePhoto("native")}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-white hover:bg-white/10"
-                      >
-                        <Share2 className="h-3.5 w-3.5 text-white/80" />
-                        More Share Options...
-                      </button>
-                    )}
-                </div>
-              )}
+                )}
+              </div>
 
               {meta.allow_downloads && (
                 <div
-                  className="relative"
+                  ref={lightboxDownloadMenuRef}
+                  onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
+                  className="relative"
                 >
                   <button
                     type="button"
                     disabled={downloadingState !== null}
-                    onClick={() => {
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setIsShareOpen(false);
                       setLightboxDownloadMenuOpen((v) => !v);
                     }}
@@ -1837,7 +1926,7 @@ function ClientGalleryPage() {
 
                   {lightboxDownloadMenuOpen && (
                     <DownloadQualityMenu
-                      className="right-0 top-12 z-30 w-60"
+                      className="right-0 top-12 w-60"
                       onSelect={(quality) =>
                         handleDownloadPhoto(activeLightboxPhoto, quality)
                       }
