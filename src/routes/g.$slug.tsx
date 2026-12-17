@@ -194,7 +194,7 @@ function DownloadQualityMenu({
       onMouseDown={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className={`pointer-events-auto absolute z-50 rounded-2xl border border-white/15 bg-[#1d2420]/95 p-1.5 text-left text-xs text-white shadow-2xl backdrop-blur-md ${className}`}
+      className={`pointer-events-auto absolute z-[9999] rounded-2xl border border-white/15 bg-[#1d2420]/95 p-1.5 text-left text-xs text-white shadow-2xl backdrop-blur-md ${className}`}
     >
       <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">
         Download Photo
@@ -632,10 +632,13 @@ function ClientGalleryPage() {
 
   useEffect(() => {
     setLightboxDownloadMenuOpen(false);
+    setIsShareOpen(false);
+  }, [lightboxIndex]);
+
+  useEffect(() => {
     if (lightboxIndex === null) {
       setIsSlideshowPlaying(false);
       setLightboxNoteOpen(false);
-      setIsShareOpen(false);
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1721,7 +1724,7 @@ function ClientGalleryPage() {
           className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white backdrop-blur-sm"
         >
           {/* Top Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
+          <div className="relative z-50 flex flex-wrap items-center justify-between gap-2 overflow-visible px-4 py-3.5 sm:px-6">
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold">
                 {activeLightboxPhoto.name}
@@ -1732,7 +1735,7 @@ function ClientGalleryPage() {
               </div>
             </div>
 
-            <div className="relative flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <div className="relative z-50 flex flex-wrap items-center gap-1.5 overflow-visible sm:gap-2">
               {canEditSelection && (
                 <>
                   <button
@@ -1836,7 +1839,7 @@ function ClientGalleryPage() {
                   <div
                     onMouseDown={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
-                    className="pointer-events-auto absolute right-0 top-12 z-50 w-60 rounded-2xl border border-white/15 bg-[#1d2420] p-2.5 text-xs shadow-2xl"
+                    className="pointer-events-auto absolute right-0 top-full z-[9999] mt-2 w-60 rounded-2xl border border-white/15 bg-[#1d2420] p-2.5 text-xs shadow-2xl"
                   >
                     <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">
                       Share &amp; Promote
@@ -1886,7 +1889,7 @@ function ClientGalleryPage() {
                   ref={lightboxDownloadMenuRef}
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
-                  className="relative"
+                  className="relative overflow-visible"
                 >
                   <button
                     type="button"
@@ -1899,7 +1902,11 @@ function ClientGalleryPage() {
                     }}
                     aria-expanded={lightboxDownloadMenuOpen}
                     aria-haspopup="menu"
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/20 disabled:opacity-50"
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                      lightboxDownloadMenuOpen
+                        ? "border-white bg-white text-[#2c3530]"
+                        : "border-white/25 bg-white/10 text-white hover:bg-white/20"
+                    }`}
                   >
                     <Download
                       className={`h-3.5 w-3.5 ${
@@ -1926,7 +1933,7 @@ function ClientGalleryPage() {
 
                   {lightboxDownloadMenuOpen && (
                     <DownloadQualityMenu
-                      className="right-0 top-12 w-60"
+                      className="right-0 top-full mt-2 w-60"
                       onSelect={(quality) =>
                         handleDownloadPhoto(activeLightboxPhoto, quality)
                       }
@@ -1947,7 +1954,7 @@ function ClientGalleryPage() {
           </div>
 
           {/* Image Stage */}
-          <div className="relative flex flex-1 items-center justify-center overflow-hidden px-4 pb-4 sm:px-14">
+          <div className="relative z-10 flex flex-1 items-center justify-center overflow-hidden px-4 pb-4 sm:px-14">
             <button
               type="button"
               onClick={() => {
