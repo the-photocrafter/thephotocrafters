@@ -1,4 +1,4 @@
-import type { GalleryBrand } from "./galleryHelpers";
+import type { DownloadQuality, GalleryBrand } from "./galleryHelpers";
 import { downloadPublicGalleryPhoto } from "./galleryServerFns";
 
 export function triggerBrowserDownload(blob: Blob, filename: string) {
@@ -29,7 +29,7 @@ function sampleCornerLuminanceFast(
   width: number,
   height: number,
 ): number {
-  const sampleSize = 36;
+  const sampleSize = 64;
   const probe = document.createElement("canvas");
   probe.width = sampleSize;
   probe.height = sampleSize;
@@ -47,7 +47,7 @@ function sampleCornerLuminanceFast(
     Math.min(Math.floor(height), sourceCanvas.height - safeY),
   );
 
-  // Downscale only the target corner onto a tiny 36x36 canvas for near-instant sampling
+  // Downscale only the bottom-left corner onto a tiny 64x64 canvas for instant sampling
   pCtx.drawImage(
     sourceCanvas,
     safeX,
@@ -105,6 +105,7 @@ export async function downloadGalleryPhotoWithWatermark(options: {
   pin?: string;
   fileId: string;
   fileName: string;
+  quality: DownloadQuality;
   fastUrl?: string;
   brand: GalleryBrand;
   watermarkDownloads: boolean;
@@ -115,14 +116,18 @@ export async function downloadGalleryPhotoWithWatermark(options: {
       pin: options.pin,
       fileId: options.fileId,
       fileName: options.fileName,
+      quality: options.quality,
       fastUrl: options.fastUrl,
     },
   });
 
   const rawBlob = await response.blob();
+  const outputFileName =
+    options.quality === "web" ? `web-${options.fileName}` : options.fileName;
 
+  // When watermark_downloads is off, download the untouched file directly without re-encoding
   if (!options.watermarkDownloads) {
-    triggerBrowserDownload(rawBlob, options.fileName);
+    triggerBrowserDownload(rawBlob, outputFileName);
     return;
   }
 
@@ -136,12 +141,13 @@ export async function downloadGalleryPhotoWithWatermark(options: {
       loadImage(logoSrc),
     ]);
 
+    // Draw at 100% original pixel dimensions
     const canvas = document.createElement("canvas");
     canvas.width = photoImg.naturalWidth;
     canvas.height = photoImg.naturalHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
-      triggerBrowserDownload(rawBlob, options.fileName);
+      triggerBrowserDownload(rawBlob, outputFileName);
       return;
     }
 
@@ -164,7 +170,6 @@ export async function downloadGalleryPhotoWithWatermark(options: {
       20,
       Math.round(Math.min(canvas.width, canvas.height) * 0.03),
     );
-    // Bottom-left placement matching studio watermark style
     const destX = padding;
     const destY = Math.max(0, canvas.height - padding - targetH);
 
@@ -189,6 +194,7 @@ export async function downloadGalleryPhotoWithWatermark(options: {
     ctx.drawImage(tintedLogo, destX, destY, targetW, targetH);
     ctx.restore();
 
+    const jpegQuality = options.quality === "original" ? 0.98 : 0.92;
     const watermarkedBlob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
         (result) => {
@@ -196,11 +202,11 @@ export async function downloadGalleryPhotoWithWatermark(options: {
           else reject(new Error("Canvas image export failed."));
         },
         "image/jpeg",
-        0.92,
+        jpegQuality,
       );
     });
 
-    triggerBrowserDownload(watermarkedBlob, options.fileName);
+    triggerBrowserDownload(watermarkedBlob, outputFileName);
   } finally {
     URL.revokeObjectURL(photoObjectUrl);
   }

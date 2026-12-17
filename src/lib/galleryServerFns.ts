@@ -6,6 +6,7 @@ import {
   type AdminGallerySummary,
   type DriveGalleryCategory,
   type DriveGalleryPhoto,
+  type DownloadQuality,
   type GalleryBrand,
   type GallerySettingsFields,
   type GallerySortOrder,
@@ -35,6 +36,7 @@ export const downloadPublicGalleryPhoto = createServerFn({ method: "POST" })
       pin?: string;
       fileId: string;
       fileName?: string;
+      quality: DownloadQuality;
       fastUrl?: string;
     } => {
       const raw = (input ?? {}) as Record<string, unknown>;
@@ -44,6 +46,7 @@ export const downloadPublicGalleryPhoto = createServerFn({ method: "POST" })
         fileId: String(raw.fileId ?? "").trim(),
         fileName:
           typeof raw.fileName === "string" ? raw.fileName.trim() : undefined,
+        quality: raw.quality === "web" ? "web" : "original",
         fastUrl:
           typeof raw.fastUrl === "string" ? raw.fastUrl.trim() : undefined,
       };

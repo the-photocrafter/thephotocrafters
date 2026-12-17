@@ -26,6 +26,7 @@ import logoAsset from "@/assets/logo.png";
 import cocoonLogoAsset from "@/assets/cocoon/cocoon-logo.png";
 import {
   normalizeSortOrder,
+  type DownloadQuality,
   type DriveGalleryPhoto,
   type GallerySortOrder,
   type PublicGalleryResponse,
@@ -170,6 +171,64 @@ function DriveImage({
   );
 }
 
+function buildWebDownloadUrl(photo: DriveGalleryPhoto): string {
+  if (photo.gridUrl.includes("=s")) {
+    return photo.gridUrl.replace(/=s\d+.*$/, "=s2048");
+  }
+  if (photo.gridUrl.includes("sz=w")) {
+    return photo.gridUrl.replace(/sz=w\d+/, "sz=w2048");
+  }
+  return photo.lightboxUrl;
+}
+
+function DownloadQualityMenu({
+  onSelect,
+  className = "",
+}: {
+  onSelect: (quality: DownloadQuality) => void;
+  className?: string;
+}) {
+  return (
+    <div
+      role="menu"
+      onClick={(e) => e.stopPropagation()}
+      className={`absolute rounded-2xl border border-white/15 bg-[#1d2420]/95 p-1.5 text-left text-xs text-white shadow-2xl backdrop-blur-md ${className}`}
+    >
+      <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">
+        Download Photo
+      </div>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect("original");
+        }}
+        className="mt-0.5 flex w-full cursor-pointer flex-col rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/10"
+      >
+        <span className="font-semibold text-white">Full Quality (Original)</span>
+        <span className="text-[11px] text-white/60">
+          Untouched full-resolution file
+        </span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect("web");
+        }}
+        className="flex w-full cursor-pointer flex-col rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/10"
+      >
+        <span className="font-semibold text-white">Web / Social (Fast)</span>
+        <span className="text-[11px] text-white/60">
+          Instant save for WhatsApp &amp; IG
+        </span>
+      </button>
+    </div>
+  );
+}
+
 function sortGalleryPhotos(
   photos: DriveGalleryPhoto[],
   sortOrder: GallerySortOrder,
@@ -241,9 +300,15 @@ function ClientGalleryPage() {
   const [clientNote, setClientNote] = useState("");
   const [lightboxNoteOpen, setLightboxNoteOpen] = useState(false);
 
-  const [downloadingPhotoId, setDownloadingPhotoId] = useState<string | null>(
+  const [downloadingState, setDownloadingState] = useState<{
+    photoId: string;
+    quality: DownloadQuality;
+  } | null>(null);
+  const [cardDownloadMenuId, setCardDownloadMenuId] = useState<string | null>(
     null,
   );
+  const [lightboxDownloadMenuOpen, setLightboxDownloadMenuOpen] =
+    useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [savingSelection, setSavingSelection] = useState(false);
   const [selectionStatus, setSelectionStatus] = useState<{
@@ -558,6 +623,7 @@ function ClientGalleryPage() {
   }, [lightboxIndex, visiblePhotos]);
 
   useEffect(() => {
+    setLightboxDownloadMenuOpen(false);
     if (lightboxIndex === null) {
       setIsSlideshowPlaying(false);
       setLightboxNoteOpen(false);
@@ -574,6 +640,11 @@ function ClientGalleryPage() {
         return;
       }
       if (e.key === "Escape") {
+        if (lightboxDownloadMenuOpen || isShareOpen) {
+          setLightboxDownloadMenuOpen(false);
+          setIsShareOpen(false);
+          return;
+        }
         setLightboxIndex(null);
       } else if (e.key === "ArrowRight") {
         setIsSlideshowPlaying(false);
@@ -595,32 +666,70 @@ function ClientGalleryPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     lightboxIndex,
+    lightboxDownloadMenuOpen,
+    isShareOpen,
     goToNextPhoto,
     goToPrevPhoto,
     visiblePhotos,
     toggleFavorite,
   ]);
 
-  const handleDownloadPhoto = async (photo: DriveGalleryPhoto) => {
+  // Close open download/share menus on outside click or Escape
+  useEffect(() => {
+    if (!cardDownloadMenuId && !lightboxDownloadMenuOpen && !isShareOpen) {
+      return;
+    }
+    const closeMenus = () => {
+      setCardDownloadMenuId(null);
+      setLightboxDownloadMenuOpen(false);
+      setIsShareOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeMenus();
+    };
+    document.addEventListener("click", closeMenus);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("click", closeMenus);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [cardDownloadMenuId, lightboxDownloadMenuOpen, isShareOpen]);
+
+  const handleDownloadPhoto = async (
+    photo: DriveGalleryPhoto,
+    quality: DownloadQuality,
+  ) => {
     if (
       galleryState.status !== "ok" ||
       !galleryState.meta.allow_downloads ||
-      downloadingPhotoId
+      downloadingState
     ) {
       return;
     }
-    setDownloadingPhotoId(photo.id);
+    setCardDownloadMenuId(null);
+    setLightboxDownloadMenuOpen(false);
+    setDownloadingState({ photoId: photo.id, quality });
+    showToast(
+      quality === "original"
+        ? `Downloading Original (${photo.name})...`
+        : `Preparing ${photo.name}...`,
+    );
     try {
       await downloadGalleryPhotoWithWatermark({
         slug: galleryState.meta.slug,
         pin: unlockedPin,
         fileId: photo.id,
         fileName: photo.name,
-        fastUrl: photo.lightboxUrl,
+        quality,
+        fastUrl: quality === "web" ? buildWebDownloadUrl(photo) : undefined,
         brand: galleryState.meta.brand,
         watermarkDownloads: galleryState.meta.watermark_downloads,
       });
-      showToast(`Downloaded ${photo.name}`);
+      showToast(
+        quality === "original"
+          ? `Downloaded Full Quality ${photo.name}`
+          : `Downloaded Web / Social ${photo.name}`,
+      );
     } catch (err) {
       showToast(
         err instanceof Error
@@ -628,7 +737,7 @@ function ClientGalleryPage() {
           : "Unable to download this photo right now.",
       );
     } finally {
-      setDownloadingPhotoId(null);
+      setDownloadingState(null);
     }
   };
 
@@ -1209,7 +1318,8 @@ function ClientGalleryPage() {
               const isFav = favoriteIds.includes(photo.id);
               const isCover = coverPhotoIds.includes(photo.id);
               const hasNote = Boolean(photoNotes[photo.id]?.trim());
-              const isDownloading = downloadingPhotoId === photo.id;
+              const isDownloading = downloadingState?.photoId === photo.id;
+              const isMenuOpen = cardDownloadMenuId === photo.id;
               const aspectStyle =
                 photo.width && photo.height
                   ? { aspectRatio: `${photo.width} / ${photo.height}` }
@@ -1266,7 +1376,7 @@ function ClientGalleryPage() {
                   {/* Desktop Floating Glassmorphic Action Bar */}
                   <div
                     className={`pointer-events-none absolute right-2 top-2 z-10 hidden items-center gap-1 rounded-full bg-black/50 p-1 backdrop-blur-md transition-all duration-200 sm:flex ${
-                      isFav || isCover || hasNote
+                      isFav || isCover || hasNote || isMenuOpen || isDownloading
                         ? "opacity-100"
                         : "opacity-0 group-hover:opacity-100"
                     }`}
@@ -1334,14 +1444,22 @@ function ClientGalleryPage() {
                     {meta.allow_downloads && (
                       <button
                         type="button"
-                        disabled={isDownloading}
+                        disabled={downloadingState !== null}
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleDownloadPhoto(photo);
+                          setCardDownloadMenuId((curr) =>
+                            curr === photo.id ? null : photo.id,
+                          );
                         }}
+                        aria-expanded={isMenuOpen}
+                        aria-haspopup="menu"
                         title={`Download ${photo.name}`}
                         aria-label={`Download ${photo.name}`}
-                        className="pointer-events-auto grid h-7 w-7 cursor-pointer place-items-center rounded-full text-white transition-colors hover:bg-white/20 disabled:opacity-50"
+                        className={`pointer-events-auto grid h-7 w-7 cursor-pointer place-items-center rounded-full transition-colors disabled:opacity-50 ${
+                          isMenuOpen
+                            ? "bg-white text-[#2c3530]"
+                            : "text-white hover:bg-white/20"
+                        }`}
                       >
                         <Download
                           className={`h-3.5 w-3.5 ${isDownloading ? "animate-pulse" : ""}`}
@@ -1394,17 +1512,42 @@ function ClientGalleryPage() {
                       {meta.allow_downloads && (
                         <button
                           type="button"
-                          disabled={isDownloading}
+                          disabled={downloadingState !== null}
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleDownloadPhoto(photo);
+                            setCardDownloadMenuId((curr) =>
+                              curr === photo.id ? null : photo.id,
+                            );
                           }}
+                          aria-expanded={isMenuOpen}
+                          aria-haspopup="menu"
                           aria-label={`Download ${photo.name}`}
-                          className="grid h-7 w-7 cursor-pointer place-items-center rounded-full text-white disabled:opacity-50"
+                          className={`grid h-7 w-7 cursor-pointer place-items-center rounded-full disabled:opacity-50 ${
+                            isMenuOpen ? "bg-white text-[#2c3530]" : "text-white"
+                          }`}
                         >
-                          <Download className="h-3.5 w-3.5" />
+                          <Download
+                            className={`h-3.5 w-3.5 ${isDownloading ? "animate-pulse" : ""}`}
+                          />
                         </button>
                       )}
+                    </div>
+                  )}
+
+                  {meta.allow_downloads && isMenuOpen && (
+                    <DownloadQualityMenu
+                      className="bottom-11 right-2 z-20 w-[min(210px,calc(100%-1rem))] sm:bottom-auto sm:top-11 sm:w-56"
+                      onSelect={(quality) => handleDownloadPhoto(photo, quality)}
+                    />
+                  )}
+
+                  {isDownloading && downloadingState && (
+                    <div className="pointer-events-none absolute inset-x-2 bottom-11 z-20 flex justify-center sm:bottom-3">
+                      <span className="rounded-full border border-white/15 bg-black/75 px-3 py-1 text-[11px] font-medium text-white shadow-md backdrop-blur-md">
+                        {downloadingState.quality === "original"
+                          ? "Downloading Original..."
+                          : "Preparing..."}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -1595,7 +1738,11 @@ function ClientGalleryPage() {
 
               <button
                 type="button"
-                onClick={() => setIsShareOpen((v) => !v)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxDownloadMenuOpen(false);
+                  setIsShareOpen((v) => !v);
+                }}
                 aria-label="Share photo"
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20"
               >
@@ -1603,7 +1750,10 @@ function ClientGalleryPage() {
               </button>
 
               {isShareOpen && (
-                <div className="absolute right-0 top-12 z-30 w-60 rounded-2xl border border-white/15 bg-[#1d2420] p-2.5 text-xs shadow-2xl">
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute right-0 top-12 z-30 w-60 rounded-2xl border border-white/15 bg-[#1d2420] p-2.5 text-xs shadow-2xl"
+                >
                   <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">
                     Share &amp; Promote
                   </div>
@@ -1647,19 +1797,53 @@ function ClientGalleryPage() {
               )}
 
               {meta.allow_downloads && (
-                <button
-                  type="button"
-                  disabled={downloadingPhotoId === activeLightboxPhoto.id}
-                  onClick={() => handleDownloadPhoto(activeLightboxPhoto)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/20 disabled:opacity-50"
+                <div
+                  className="relative"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <Download className="h-3.5 w-3.5" />
-                  <span className="hidden md:inline">
-                    {downloadingPhotoId === activeLightboxPhoto.id
-                      ? "Preparing..."
-                      : "Download"}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    disabled={downloadingState !== null}
+                    onClick={() => {
+                      setIsShareOpen(false);
+                      setLightboxDownloadMenuOpen((v) => !v);
+                    }}
+                    aria-expanded={lightboxDownloadMenuOpen}
+                    aria-haspopup="menu"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/20 disabled:opacity-50"
+                  >
+                    <Download
+                      className={`h-3.5 w-3.5 ${
+                        downloadingState?.photoId === activeLightboxPhoto.id
+                          ? "animate-pulse"
+                          : ""
+                      }`}
+                    />
+                    <span
+                      className={
+                        downloadingState?.photoId === activeLightboxPhoto.id
+                          ? "inline"
+                          : "hidden md:inline"
+                      }
+                    >
+                      {downloadingState?.photoId === activeLightboxPhoto.id
+                        ? downloadingState.quality === "original"
+                          ? "Downloading Original..."
+                          : "Preparing..."
+                        : "Download"}
+                    </span>
+                    <ChevronDown className="hidden h-3 w-3 opacity-80 md:inline" />
+                  </button>
+
+                  {lightboxDownloadMenuOpen && (
+                    <DownloadQualityMenu
+                      className="right-0 top-12 z-30 w-60"
+                      onSelect={(quality) =>
+                        handleDownloadPhoto(activeLightboxPhoto, quality)
+                      }
+                    />
+                  )}
+                </div>
               )}
 
               <button

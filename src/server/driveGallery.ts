@@ -8,6 +8,7 @@ import {
   type ClientGalleryRecord,
   type DriveGalleryCategory,
   type DriveGalleryPhoto,
+  type DownloadQuality,
   type GalleryBrand,
   type GallerySelectionRecord,
   type GallerySettingsFields,
@@ -535,6 +536,7 @@ export async function downloadPublicGalleryPhotoServer(data: {
   pin?: string;
   fileId: string;
   fileName?: string;
+  quality?: DownloadQuality;
   fastUrl?: string;
 }): Promise<Response> {
   const slug = normalizeSlug(data.slug);
@@ -597,9 +599,9 @@ export async function downloadPublicGalleryPhotoServer(data: {
     });
   }
 
-  // When watermark_downloads is enabled, fetch fast crisp =s2400 first to avoid waiting on multi-MB RAWs
+  // Only fetch =s2048 when Web / Social (Fast) is requested; Full Quality (Original) always fetches alt=media
   let upstream: Response | null = null;
-  if (row.watermark_downloads !== false) {
+  if (data.quality === "web") {
     const candidateFastUrls = [
       data.fastUrl &&
       /^https:\/\/(lh3\.googleusercontent\.com|drive\.google\.com)\//.test(
@@ -607,8 +609,8 @@ export async function downloadPublicGalleryPhotoServer(data: {
       )
         ? data.fastUrl
         : null,
-      `https://lh3.googleusercontent.com/d/${cleanFileId}=s2400`,
-      `https://drive.google.com/thumbnail?id=${cleanFileId}&sz=w2400`,
+      `https://lh3.googleusercontent.com/d/${cleanFileId}=s2048`,
+      `https://drive.google.com/thumbnail?id=${cleanFileId}&sz=w2048`,
     ].filter((u): u is string => Boolean(u));
 
     for (const candidateUrl of candidateFastUrls) {

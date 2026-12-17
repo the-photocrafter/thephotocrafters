@@ -6,6 +6,8 @@ export type GallerySortOrder =
   | "newest"
   | "oldest";
 
+export type DownloadQuality = "original" | "web";
+
 export interface GallerySettingsFields {
   selection_locked: boolean;
   max_selection_limit: number;
