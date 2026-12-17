@@ -4,6 +4,8 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   FolderOpen,
   Info,
   Lock,
@@ -68,6 +70,7 @@ function formatDisplayDate(dateStr: string | null): string | null {
 function AdminGalleriesPage() {
   const [adminPassword, setAdminPassword] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -312,16 +315,30 @@ function AdminGalleriesPage() {
               >
                 Admin Password
               </label>
-              <input
-                id="admin-password"
-                type="password"
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                required
-                autoFocus
-                placeholder="Enter GALLERY_ADMIN_PASSWORD"
-                className="mt-2 w-full rounded-2xl border border-[#3f5246]/20 bg-[#faf8f5] px-4 py-3 text-sm text-[#2c3530] outline-none transition-colors focus:border-[#3f5246] focus:bg-white"
-              />
+              <div className="relative mt-2">
+                <input
+                  id="admin-password"
+                  type={showPassword ? "text" : "password"}
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  required
+                  autoFocus
+                  placeholder="Enter GALLERY_ADMIN_PASSWORD"
+                  className="w-full rounded-2xl border border-[#3f5246]/20 bg-[#faf8f5] py-3 pr-11 pl-4 text-sm text-[#2c3530] outline-none transition-colors focus:border-[#3f5246] focus:bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer p-1 text-[#5f7367] transition-colors hover:text-[#3f5246]"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {authError && (
