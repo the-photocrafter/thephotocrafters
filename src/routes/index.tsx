@@ -363,17 +363,17 @@ export function Hero() {
     <section id="home" className="relative overflow-hidden">
       <div className="pointer-events-none absolute -top-40 -right-40 h-[520px] w-[520px] rounded-full bg-[color:var(--olive-tint)] blur-3xl" />
       <div className="pointer-events-none absolute -bottom-40 -left-40 h-[420px] w-[420px] rounded-full bg-[color:var(--olive-tint)] blur-3xl" />
-      <div className="relative mx-auto grid max-w-7xl gap-16 px-6 pt-20 pb-28 lg:grid-cols-12 lg:pt-28">
-        <div className="lg:col-span-7">
+      <div className="relative mx-auto grid max-w-7xl gap-8 px-6 pt-6 pb-20 lg:grid-cols-12 lg:gap-16 lg:pt-28 lg:pb-28">
+        <div className="order-2 lg:order-1 lg:col-span-7">
           <span className="inline-flex items-center gap-2 rounded-full border border-[color:var(--olive)]/20 bg-white px-4 py-1.5 text-xs font-medium uppercase tracking-[0.18em] text-[color:var(--olive)]">
             <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--olive)]" />
             Est. 2020 · 100+ Weddings
           </span>
-          <h1 className="mt-6 font-display text-5xl leading-[1.05] font-semibold text-foreground sm:text-6xl lg:text-7xl">
+          <h1 className="mt-5 font-display text-4xl leading-[1.06] font-semibold text-foreground sm:text-6xl lg:mt-6 lg:text-7xl lg:leading-[1.05]">
             Capturing <span className="italic text-[color:var(--olive)]">timeless dreams</span>
             <br /> across South India.
           </h1>
-          <p className="mt-6 max-w-xl text-base leading-relaxed text-foreground/70 sm:text-lg">
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-foreground/70 sm:text-lg lg:mt-6">
             Since 2020, The Photocrafters has fulfilled 100+ clients' dreams. From intimate
             weddings to corporate shoots, we freeze your best moments in time.
           </p>
@@ -381,7 +381,7 @@ export function Hero() {
             Proudly capturing memories across all of Kerala, Tamil Nadu (Chennai), Bangalore,
             Hyderabad, and Mumbai.
           </p>
-          <div className="mt-10 flex flex-wrap gap-4">
+          <div className="mt-8 flex flex-wrap gap-4 lg:mt-10">
             <Link
               to="/packages"
               hash="builder"
@@ -405,30 +405,30 @@ export function Hero() {
             </Link>
           </div>
         </div>
-        <div className="relative lg:col-span-5">
-          <div className="grid grid-cols-2 gap-4">
+        <div className="relative order-1 lg:order-2 lg:col-span-5">
+          <div className="grid grid-cols-2 gap-3 lg:gap-4">
             <img 
               src={PHOTOS[0]} 
               alt="Romantic Candid Wedding Couple Portrait in South India - The Photocrafters" 
-              className="aspect-[3/4] w-full rounded-3xl object-cover shadow-lg" 
+              className="aspect-[5/4] w-full rounded-2xl object-cover shadow-lg sm:aspect-[4/3] lg:aspect-[3/4] lg:rounded-3xl" 
               decoding="async"
             />
             <img 
               src={PHOTOS[1]} 
               alt="Candid Marriage Reception Moment in Kerala - The Photocrafters" 
-              className="mt-10 aspect-[3/4] w-full rounded-3xl object-cover shadow-lg" 
+              className="mt-4 aspect-[5/4] w-full rounded-2xl object-cover shadow-lg sm:aspect-[4/3] lg:mt-10 lg:aspect-[3/4] lg:rounded-3xl" 
               decoding="async"
             />
             <img 
               src={PHOTOS[2]} 
               alt="Outdoor Pre-wedding Photoshoot Couple Pose - The Photocrafters" 
-              className="aspect-[3/4] w-full rounded-3xl object-cover shadow-lg" 
+              className="aspect-[5/4] w-full rounded-2xl object-cover shadow-lg sm:aspect-[4/3] lg:aspect-[3/4] lg:rounded-3xl" 
               decoding="async"
             />
             <img 
               src={PHOTOS[3]} 
               alt="Vibrant Haldi Ceremony Celebration Portrait - The Photocrafters" 
-              className="mt-10 aspect-[3/4] w-full rounded-3xl object-cover shadow-lg" 
+              className="mt-4 aspect-[5/4] w-full rounded-2xl object-cover shadow-lg sm:aspect-[4/3] lg:mt-10 lg:aspect-[3/4] lg:rounded-3xl" 
               decoding="async"
             />
           </div>
@@ -517,8 +517,136 @@ const PACKAGES = [
 ];
 
 export function Packages() {
+  const defaultIndex = useMemo(() => {
+    const idx = PACKAGES.findIndex((p) => p.featured);
+    return idx !== -1 ? idx : 0;
+  }, []);
+
+  const [activeIndex, setActiveIndex] = useState(defaultIndex);
+  const carouselRef = useRef<HTMLDivElement>(null);
+  const cardRefs = useRef<(HTMLElement | null)[]>([]);
+
+  const scrollToCard = (index: number, behavior: ScrollBehavior = "smooth") => {
+    const container = carouselRef.current;
+    const card = cardRefs.current[index];
+    if (!container || !card) return;
+    const targetLeft = Math.max(
+      0,
+      card.offsetLeft - (container.clientWidth - card.offsetWidth) / 2,
+    );
+    if (behavior === "auto") {
+      container.scrollLeft = targetLeft;
+    } else {
+      container.scrollTo({ left: targetLeft, behavior });
+    }
+  };
+
+  useEffect(() => {
+    cardRefs.current = cardRefs.current.slice(0, PACKAGES.length);
+    setActiveIndex(defaultIndex);
+    scrollToCard(defaultIndex, "auto");
+    const frameId = requestAnimationFrame(() => {
+      scrollToCard(defaultIndex, "auto");
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [defaultIndex]);
+
+  const handleCarouselScroll = () => {
+    const container = carouselRef.current;
+    if (!container) return;
+    const viewportCenter = container.scrollLeft + container.clientWidth / 2;
+    let closestIdx = 0;
+    let closestDist = Number.POSITIVE_INFINITY;
+
+    cardRefs.current.slice(0, PACKAGES.length).forEach((card, idx) => {
+      if (!card) return;
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const dist = Math.abs(viewportCenter - cardCenter);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closestIdx = idx;
+      }
+    });
+
+    if (closestIdx !== activeIndex) {
+      setActiveIndex(closestIdx);
+    }
+  };
+
+  const renderWeddingCard = (
+    p: (typeof PACKAGES)[number],
+    idx: number,
+    isMobileCarousel: boolean,
+  ) => {
+    const isCenter = idx === activeIndex;
+    return (
+      <article
+        key={`${isMobileCarousel ? "mobile" : "desktop"}-${p.name}`}
+        ref={
+          isMobileCarousel
+            ? (el) => {
+                cardRefs.current[idx] = el;
+              }
+            : undefined
+        }
+        className={`relative flex flex-col rounded-3xl border ${
+          isMobileCarousel
+            ? `w-[78%] shrink-0 snap-center p-5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:w-[72%] ${
+                isCenter
+                  ? "z-10 scale-100 opacity-100 shadow-[0_20px_50px_rgba(80,100,89,0.16)]"
+                  : "z-0 scale-[0.9] opacity-65 shadow-xs"
+              }`
+            : "p-7 transition-all hover:-translate-y-1 hover:shadow-xl"
+        } ${
+          p.featured
+            ? "border-[color:var(--olive)] bg-[color:var(--olive)] text-white shadow-lg shadow-[color:var(--olive)]/20"
+            : "border-[color:var(--olive)]/12 bg-white"
+        }`}
+      >
+        {p.featured && (
+          <span className="absolute -top-3 right-6 z-20 rounded-full bg-white px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-[color:var(--olive)] shadow-xs">
+            Most Loved
+          </span>
+        )}
+        <h3 className={`font-display font-semibold ${isMobileCarousel ? "text-lg" : "text-xl"} ${p.featured ? "text-white" : ""}`}>
+          {p.name}
+        </h3>
+        <div className={isMobileCarousel ? "mt-3" : "mt-5"}>
+          <div className={`font-display font-semibold ${isMobileCarousel ? "text-2xl sm:text-3xl" : "text-3xl"} ${p.featured ? "text-white" : "text-[color:var(--olive)]"}`}>
+            {p.price}
+          </div>
+          {p.split && (
+            <div className={`mt-1 text-xs ${p.featured ? "text-white/70" : "text-foreground/50"}`}>
+              {p.split}
+            </div>
+          )}
+        </div>
+        <div className={`${isMobileCarousel ? "my-4" : "my-6"} h-px w-full ${p.featured ? "bg-white/20" : "bg-[color:var(--olive)]/10"}`} />
+        <div className={isMobileCarousel ? "mb-4" : "mb-6"}>
+          <Block label="Coverage" items={p.coverage} inverted={p.featured} />
+          <Block label="Deliverables" items={p.deliverables} inverted={p.featured} />
+          <Block label="Complimentary" items={p.comp} inverted={p.featured} />
+        </div>
+        <a
+          href={`https://wa.me/916282075839?text=${encodeURIComponent(`Hello! I am interested in the ${p.name} package priced at ${p.price}. Can we discuss this further?`)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`mt-auto w-full rounded-2xl px-5 text-center text-sm font-semibold transition-colors ${
+            isMobileCarousel ? "py-2.5" : "py-3"
+          } ${
+            p.featured
+              ? "bg-white text-[color:var(--olive)] hover:bg-white/90"
+              : "border border-[color:var(--olive)]/25 text-[color:var(--olive)] hover:bg-[color:var(--olive-tint)]"
+          }`}
+        >
+          Enquire →
+        </a>
+      </article>
+    );
+  };
+
   return (
-    <section id="packages" className="mx-auto max-w-7xl px-6 py-24 sm:py-32">
+    <section id="packages" className="mx-auto max-w-7xl px-6 py-20 sm:py-32">
       <div className="mx-auto max-w-2xl text-center">
         <span className="text-xs font-medium uppercase tracking-[0.22em] text-[color:var(--olive)]">
           Curated collections
@@ -530,52 +658,40 @@ export function Packages() {
           Four thoughtfully crafted collections. Or design your own below.
         </p>
       </div>
-      <div className="mt-16 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-        {PACKAGES.map((p) => (
-          <article
-            key={p.name}
-            className={`relative flex flex-col rounded-3xl border p-7 transition-all hover:-translate-y-1 hover:shadow-xl ${
-              p.featured
-                ? "border-[color:var(--olive)] bg-[color:var(--olive)] text-white shadow-lg shadow-[color:var(--olive)]/20"
-                : "border-[color:var(--olive)]/12 bg-white"
-            }`}
-          >
-            {p.featured && (
-              <span className="absolute -top-3 right-6 rounded-full bg-white px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-[color:var(--olive)]">
-                Most Loved
-              </span>
-            )}
-            <h3 className={`font-display text-xl font-semibold ${p.featured ? "text-white" : ""}`}>
-              {p.name}
-            </h3>
-            <div className="mt-5">
-              <div className={`font-display text-3xl font-semibold ${p.featured ? "text-white" : "text-[color:var(--olive)]"}`}>
-                {p.price}
-              </div>
-              {p.split && (
-                <div className={`mt-1 text-xs ${p.featured ? "text-white/70" : "text-foreground/50"}`}>
-                  {p.split}
-                </div>
-              )}
-            </div>
-            <div className={`my-6 h-px w-full ${p.featured ? "bg-white/20" : "bg-[color:var(--olive)]/10"}`} />
-            <Block label="Coverage" items={p.coverage} inverted={p.featured} />
-            <Block label="Deliverables" items={p.deliverables} inverted={p.featured} />
-            <Block label="Complimentary" items={p.comp} inverted={p.featured} />
-            <a
-              href={`https://wa.me/916282075839?text=${encodeURIComponent(`Hello! I am interested in the ${p.name} package priced at ${p.price}. Can we discuss this further?`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`mt-auto w-full rounded-2xl px-5 py-3 text-center text-sm font-semibold transition-colors ${
-                p.featured
-                  ? "bg-white text-[color:var(--olive)] hover:bg-white/90"
-                  : "border border-[color:var(--olive)]/25 text-[color:var(--olive)] hover:bg-[color:var(--olive-tint)]"
-              }`}
-            >
-              Enquire →
-            </a>
-          </article>
-        ))}
+
+      {/* Mobile (< md): Horizontal Swipeable Carousel with Peeking Adjacent Cards & Dots */}
+      <div className="mt-8 -mx-6 md:hidden">
+        <div
+          ref={carouselRef}
+          onScroll={handleCarouselScroll}
+          className="no-scrollbar relative flex snap-x snap-mandatory gap-4 overflow-x-auto px-[11%] pt-6 pb-6 sm:px-[14%]"
+        >
+          {PACKAGES.map((p, idx) => renderWeddingCard(p, idx, true))}
+        </div>
+        <div className="mt-2 flex items-center justify-center gap-2">
+          {PACKAGES.map((p, idx) => {
+            const isActive = idx === activeIndex;
+            return (
+              <button
+                key={`dot-${p.name}`}
+                type="button"
+                aria-label={`View ${p.name} package`}
+                onClick={() => {
+                  setActiveIndex(idx);
+                  scrollToCard(idx, "smooth");
+                }}
+                className={`h-2 cursor-pointer rounded-full transition-all duration-300 ${
+                  isActive ? "w-6 bg-[color:var(--olive)]" : "w-2 bg-[color:var(--olive)]/25"
+                }`}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Desktop (md+): Multi-Column Grid */}
+      <div className="mt-16 hidden gap-6 md:grid md:grid-cols-2 xl:grid-cols-4">
+        {PACKAGES.map((p, idx) => renderWeddingCard(p, idx, false))}
       </div>
     </section>
   );
@@ -1782,11 +1898,11 @@ export function Gallery() {
 
         {!isExpanded && (
           <div
-            className="absolute w-full left-0 bottom-[-2px] h-80 flex flex-col items-center justify-end pb-12 bg-gradient-to-t from-background via-background/60 to-transparent backdrop-blur-2xl z-10 [-webkit-mask-image:linear-gradient(to_bottom,transparent_0%,black_50%)] [mask-image:linear-gradient(to_bottom,transparent_0%,black_50%)]"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-56 w-full flex-col items-center justify-end bg-gradient-to-t from-background via-background/85 via-55% to-transparent pb-8 sm:h-72 sm:pb-12"
           >
             <button
               onClick={() => setIsExpanded(true)}
-              className="rounded-full bg-[color:var(--olive)] px-8 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[color:var(--olive)]/20 transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+              className="pointer-events-auto cursor-pointer rounded-full bg-[color:var(--olive)] px-8 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[color:var(--olive)]/20 transition-transform hover:scale-105 active:scale-95"
             >
               View More Gallery
             </button>
@@ -2280,17 +2396,17 @@ export function CocoonSwitcherBanner() {
   ].filter(Boolean);
 
   return (
-    <section className="mx-auto max-w-7xl px-6 -mt-8 pb-6">
-      <div className="flex flex-col justify-between gap-6 rounded-3xl border border-[#c5b49b]/50 bg-[#faf8f5] p-6 shadow-sm sm:p-8 lg:flex-row lg:items-center">
+    <section className="relative z-10 mx-auto max-w-7xl px-6 pt-2 pb-6 sm:pt-4">
+      <div className="relative flex flex-col justify-between gap-6 overflow-hidden rounded-3xl border border-[#c5b49b]/50 bg-[#faf8f5] p-6 shadow-sm sm:p-8 lg:flex-row lg:items-center">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           {previews.length > 0 && (
-            <div className="flex shrink-0 items-center -space-x-3">
+            <div className="relative z-10 flex shrink-0 items-center -space-x-3 pt-0.5">
               {previews.map((item) => (
                 <img
                   key={item.id}
                   src={item.img}
                   alt={item.alt}
-                  className="h-16 w-16 rounded-2xl border-2 border-[#faf8f5] object-cover shadow-sm sm:h-20 sm:w-20"
+                  className="h-16 w-16 rounded-full border-2 border-white object-cover object-top shadow-sm sm:h-20 sm:w-20"
                   loading="lazy"
                   decoding="async"
                 />

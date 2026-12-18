@@ -347,16 +347,16 @@ function CocoonPackages({
         }
         className={`relative flex flex-col rounded-3xl border ${
           isMobileCarousel
-            ? `p-5 w-[78%] shrink-0 snap-center sm:w-[72%] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] after:pointer-events-none after:absolute after:inset-0 after:rounded-3xl after:bg-[#faf8f5]/25 after:transition-opacity after:duration-500 ${
+            ? `p-5 w-[78%] shrink-0 snap-center sm:w-[72%] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 isCenter
-                  ? "z-10 scale-100 opacity-100 blur-0 shadow-[0_20px_50px_rgba(63,82,70,0.14)] after:opacity-0"
-                  : "z-0 scale-[0.88] opacity-55 blur-[1px] after:opacity-100"
+                  ? "z-10 scale-100 opacity-100 shadow-[0_20px_50px_rgba(63,82,70,0.14)]"
+                  : "z-0 scale-[0.9] opacity-65 shadow-xs"
               }`
             : "p-6 sm:p-7 transition-all hover:-translate-y-1 hover:shadow-xl"
         } ${
           pkg.featured
             ? "border-[#3f5246] bg-[#3f5246] text-white shadow-lg shadow-[#3f5246]/20"
-            : "border-[#3f5246]/12 bg-white text-[#2c3530]"
+            : "border-[#3f5246]/15 bg-white text-[#2c3530]"
         }`}
       >
         {pkg.badge && (
@@ -507,7 +507,7 @@ function CocoonPackages({
         <div
           ref={carouselRef}
           onScroll={handleCarouselScroll}
-          className="no-scrollbar relative flex snap-x snap-mandatory gap-4 overflow-x-auto px-[11%] pt-5 pb-6 sm:px-[14%]"
+          className="no-scrollbar relative flex snap-x snap-mandatory gap-4 overflow-x-auto px-[11%] pt-6 pb-6 sm:px-[14%]"
         >
           {current.packages.map((pkg, idx) =>
             renderPackageCard(pkg, idx, true),
