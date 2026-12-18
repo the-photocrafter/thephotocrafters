@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Copy,
@@ -181,6 +181,34 @@ interface GroupedClientSelection {
   client_notes: string[];
 }
 
+function buildGalleryShareMessage(
+  item: AdminGallerySummary,
+  mode: "client" | "guest",
+): { message: string; hasPin: boolean } {
+  const url =
+    mode === "guest"
+      ? `${SITE_ORIGIN}/g/${item.slug}?mode=view`
+      : `${SITE_ORIGIN}/g/${item.slug}`;
+  const pin = item.pin_code?.trim() || "";
+  const hasPin = Boolean(pin);
+  const signOff =
+    item.brand === "cocoon"
+      ? "Crafted from Cocoon by The Crafters"
+      : "Crafted from The Photocrafters";
+
+  if (mode === "guest") {
+    const message = hasPin
+      ? `Here is the photo gallery for ${item.client_name}! ✨\nOpen the link below and enter the PIN to view the photos:\n\n${url}\nPIN: ${pin}\n\n${signOff}`
+      : `Here is the photo gallery for ${item.client_name}! ✨\n\n${url}\n\n${signOff}`;
+    return { message, hasPin };
+  }
+
+  const message = hasPin
+    ? `Here is your photo gallery for ${item.client_name}! ✨\nOpen the link below and enter the PIN to access your photos:\n\n${url}\nPIN: ${pin}\n\n${signOff}`
+    : `Here is your photo gallery for ${item.client_name}! ✨\n\n${url}\n\n${signOff}`;
+  return { message, hasPin };
+}
+
 function AdminGalleriesPage() {
   const [adminPassword, setAdminPassword] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
@@ -242,6 +270,8 @@ function AdminGalleriesPage() {
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [expandedControlsId, setExpandedControlsId] = useState<string | null>(
     null,
   );
@@ -557,15 +587,36 @@ function AdminGalleriesPage() {
     }
   };
 
-  const handleCopyUrl = async (key: string, url: string) => {
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2800);
+  };
+
+  const handleCopyShareMessage = async (
+    item: AdminGallerySummary,
+    mode: "client" | "guest",
+  ) => {
+    const key = `${mode}:${item.id}`;
+    const { message, hasPin } = buildGalleryShareMessage(item, mode);
+    const toast =
+      mode === "guest"
+        ? hasPin
+          ? "Guest link, PIN & message copied!"
+          : "Guest link & message copied!"
+        : hasPin
+          ? "Client link, PIN & message copied!"
+          : "Client link & message copied!";
+
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(message);
       setCopiedKey(key);
+      showToast(toast);
       setTimeout(() => {
         setCopiedKey((current) => (current === key ? null : current));
       }, 2200);
     } catch {
-      window.prompt("Copy gallery URL:", url);
+      window.prompt("Copy gallery share message:", message);
     }
   };
 
@@ -959,6 +1010,15 @@ function AdminGalleriesPage() {
 
   return (
     <div className="min-h-screen bg-[#faf8f5] text-[#2c3530]">
+      {toastMessage && (
+        <div
+          role="status"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#2c3530] px-5 py-2.5 text-xs font-semibold text-white shadow-xl"
+        >
+          {toastMessage}
+        </div>
+      )}
+
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[#3f5246]/10 bg-[#faf8f5]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
@@ -1512,10 +1572,7 @@ function AdminGalleriesPage() {
                             <button
                               type="button"
                               onClick={() =>
-                                handleCopyUrl(
-                                  `client:${item.id}`,
-                                  `${SITE_ORIGIN}/g/${item.slug}`,
-                                )
+                                handleCopyShareMessage(item, "client")
                               }
                               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#3f5246]/20 bg-white px-3 py-2 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef]"
                             >
@@ -1535,10 +1592,7 @@ function AdminGalleriesPage() {
                             <button
                               type="button"
                               onClick={() =>
-                                handleCopyUrl(
-                                  `guest:${item.id}`,
-                                  `${SITE_ORIGIN}/g/${item.slug}?mode=view`,
-                                )
+                                handleCopyShareMessage(item, "guest")
                               }
                               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#3f5246]/20 bg-white px-3 py-2 text-xs font-semibold text-[#5f7367] transition-colors hover:bg-[#eef2ef] hover:text-[#3f5246]"
                             >
