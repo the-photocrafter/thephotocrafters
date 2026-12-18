@@ -36,6 +36,16 @@ import {
   saveGallerySelection,
 } from "@/lib/galleryServerFns";
 import { downloadGalleryPhotoWithWatermark } from "@/lib/watermarkDownload";
+import {
+  CountUpNumber,
+  MagneticAnchor,
+  MagneticButton,
+  RackFocus,
+  SlidingPillTabs,
+  useIsFinePointer,
+  usePrefersReducedMotion,
+  type SlidingTabItem,
+} from "@/components/MotionPrimitives";
 
 const SORT_LABELS: Record<GallerySortOrder, string> = {
   name_asc: "Name A–Z",
@@ -132,6 +142,7 @@ function DriveImage({
   style,
   loading = "lazy",
   disableSaveGestures = false,
+  fadeOnLoad = false,
 }: {
   src: string;
   fallbackSrc: string;
@@ -140,15 +151,26 @@ function DriveImage({
   style?: React.CSSProperties;
   loading?: "lazy" | "eager";
   disableSaveGestures?: boolean;
+  fadeOnLoad?: boolean;
 }) {
   const [currentSrc, setCurrentSrc] = useState(src);
+  const [isLoaded, setIsLoaded] = useState(!fadeOnLoad);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setCurrentSrc(src);
-  }, [src]);
+    setIsLoaded(!fadeOnLoad);
+  }, [src, fadeOnLoad]);
+
+  useEffect(() => {
+    if (fadeOnLoad && imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setIsLoaded(true);
+    }
+  }, [currentSrc, fadeOnLoad]);
 
   return (
     <img
+      ref={imgRef}
       src={currentSrc}
       alt={alt}
       loading={loading}
@@ -156,6 +178,9 @@ function DriveImage({
       referrerPolicy="no-referrer"
       style={style}
       draggable={!disableSaveGestures}
+      onLoad={() => {
+        if (fadeOnLoad) setIsLoaded(true);
+      }}
       onContextMenu={
         disableSaveGestures ? (e) => e.preventDefault() : undefined
       }
@@ -168,6 +193,12 @@ function DriveImage({
         }
       }}
       className={`${className ?? ""} ${
+        fadeOnLoad
+          ? `transition-[opacity,filter,transform] duration-500 ease-out ${
+              isLoaded ? "opacity-100 blur-0" : "opacity-0 blur-[6px]"
+            }`
+          : ""
+      } ${
         disableSaveGestures ? "select-none [-webkit-touch-callout:none]" : ""
       }`}
     />
@@ -329,6 +360,38 @@ function ClientGalleryPage() {
   const activeMobileCardMenuRef = useRef<HTMLDivElement | null>(null);
   const lightboxDownloadMenuRef = useRef<HTMLDivElement | null>(null);
   const lightboxShareMenuRef = useRef<HTMLDivElement | null>(null);
+  const heroTextOverlayRef = useRef<HTMLDivElement | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
+  const isFinePointer = useIsFinePointer();
+
+  useEffect(() => {
+    if (reducedMotion || !isFinePointer) return;
+    let rafId = 0;
+    const update = () => {
+      rafId = 0;
+      const el = heroTextOverlayRef.current;
+      if (!el) return;
+      if (window.innerWidth < 1024) {
+        el.style.opacity = "";
+        el.style.transform = "";
+        return;
+      }
+      const p = Math.max(0, Math.min(1, window.scrollY / 420));
+      el.style.opacity = (1 - p * 0.75).toFixed(3);
+      el.style.transform = `translate3d(0, ${(-22 * p).toFixed(1)}px, 0)`;
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [isFinePointer, reducedMotion]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -1179,7 +1242,10 @@ function ClientGalleryPage() {
         </div>
 
         {/* Hero Typography */}
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-6 pt-28 text-white md:px-10 md:pb-12">
+        <div
+          ref={heroTextOverlayRef}
+          className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-6 pt-28 text-white will-change-[transform,opacity] md:px-10 md:pb-12"
+        >
           <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/85 sm:gap-2 sm:text-[11px]">
             <span className="rounded-full border border-white/30 bg-white/10 px-2.5 py-0.5 backdrop-blur-sm sm:px-3 sm:py-1">
               {isCocoon ? "Cocoon by The Crafters" : "The Photocrafters"}
@@ -1190,7 +1256,7 @@ function ClientGalleryPage() {
               </span>
             )}
             <span className="rounded-full border border-white/25 bg-black/25 px-2.5 py-0.5 backdrop-blur-sm sm:px-3 sm:py-1">
-              {photos.length} Photos
+              <CountUpNumber end={photos.length} /> Photos
             </span>
           </div>
 
@@ -1199,14 +1265,14 @@ function ClientGalleryPage() {
           </h1>
 
           <div className="mt-4 flex flex-wrap gap-2.5 sm:mt-5 sm:gap-3">
-            <a
+            <MagneticAnchor
               href="#gallery-grid"
               className="rounded-2xl bg-white px-5 py-2.5 text-xs font-semibold text-[#2c3530] shadow-lg transition-transform hover:scale-[1.02] sm:px-6 sm:py-3 sm:text-sm"
             >
               Explore Gallery ↓
-            </a>
+            </MagneticAnchor>
             {visiblePhotos.length > 0 && (
-              <button
+              <MagneticButton
                 type="button"
                 onClick={() => {
                   setLightboxIndex(0);
@@ -1216,7 +1282,7 @@ function ClientGalleryPage() {
               >
                 <Play className="h-3.5 w-3.5 fill-white" />
                 Play Slideshow
-              </button>
+              </MagneticButton>
             )}
           </div>
         </div>
@@ -1232,50 +1298,28 @@ function ClientGalleryPage() {
         }`}
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-8 sm:py-3">
-          {/* Left: Event Category Tabs */}
-          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto sm:gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveCategoryId("all")}
-              className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all sm:px-4 sm:py-2 sm:text-sm ${
-                activeCategoryId === "all"
-                  ? "bg-[#3f5246] text-white shadow-sm"
-                  : "border border-[#3f5246]/15 bg-white text-[#2c3530]/80 hover:border-[#3f5246]/40"
-              }`}
-            >
-              All Photos ({photos.length})
-            </button>
-
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setActiveCategoryId(cat.id)}
-                className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all sm:px-4 sm:py-2 sm:text-sm ${
-                  activeCategoryId === cat.id
-                    ? "bg-[#3f5246] text-white shadow-sm"
-                    : "border border-[#3f5246]/15 bg-white text-[#2c3530]/80 hover:border-[#3f5246]/40"
-                }`}
-              >
-                {cat.name} ({cat.count})
-              </button>
-            ))}
-
-            {!isGuestView && favoritePhotos.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setActiveCategoryId("favorites")}
-                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all sm:px-4 sm:py-2 sm:text-sm ${
-                  activeCategoryId === "favorites"
-                    ? "bg-rose-600 text-white shadow-sm"
-                    : "border border-rose-200 bg-rose-50 text-rose-700 hover:border-rose-300"
-                }`}
-              >
-                <Heart className="h-3.5 w-3.5 fill-current" />
-                Selected Only ({favoritePhotos.length})
-              </button>
-            )}
-          </div>
+          {/* Left: Event Category Sliding-Pill Tabs */}
+          <SlidingPillTabs
+            tabs={[
+              { id: "all", label: `All Photos (${photos.length})` },
+              ...categories.map((cat) => ({
+                id: cat.id,
+                label: `${cat.name} (${cat.count})`,
+              })),
+              ...(!isGuestView && favoritePhotos.length > 0
+                ? [
+                    {
+                      id: "favorites",
+                      label: `♥ Selected Only (${favoritePhotos.length})`,
+                      accent: "rose" as const,
+                    } satisfies SlidingTabItem,
+                  ]
+                : []),
+            ]}
+            activeId={activeCategoryId}
+            onChange={(id) => setActiveCategoryId(id)}
+            className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto sm:gap-2"
+          />
 
           {/* Right: Sort, Slideshow, Deadline Pill & Selection Trigger */}
           <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -1379,20 +1423,24 @@ function ClientGalleryPage() {
                   }`}
                   style={aspectStyle}
                 >
-                  <button
-                    type="button"
-                    onClick={() => setLightboxIndex(idx)}
-                    aria-label={`Open ${photo.name}`}
-                    className="block h-full w-full cursor-zoom-in overflow-hidden rounded-2xl text-left"
-                  >
-                    <DriveImage
-                      src={photo.gridUrl}
-                      fallbackSrc={photo.fallbackGridUrl}
-                      alt={`${meta.client_name} — ${photo.name}`}
-                      disableSaveGestures={!meta.allow_downloads}
-                      className="block h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                    />
-                  </button>
+                  <RackFocus delayMs={(idx % 4) * 45} className="h-full w-full">
+                    <button
+                      type="button"
+                      data-view-cursor="true"
+                      onClick={() => setLightboxIndex(idx)}
+                      aria-label={`Open ${photo.name}`}
+                      className="relative block h-full w-full cursor-zoom-in overflow-hidden rounded-2xl text-left animate-olive-shimmer"
+                    >
+                      <DriveImage
+                        src={photo.gridUrl}
+                        fallbackSrc={photo.fallbackGridUrl}
+                        alt={`${meta.client_name} — ${photo.name}`}
+                        disableSaveGestures={!meta.allow_downloads}
+                        fadeOnLoad
+                        className="block h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                    </button>
+                  </RackFocus>
 
                   {/* Optional Subtle CSS Logo Watermark Overlay */}
                   {meta.watermark_overlay && (
@@ -1895,7 +1943,7 @@ function ClientGalleryPage() {
                   onClick={(e) => e.stopPropagation()}
                   className="relative overflow-visible"
                 >
-                  <button
+                  <MagneticButton
                     type="button"
                     disabled={downloadingState !== null}
                     onMouseDown={(e) => e.stopPropagation()}
@@ -1933,7 +1981,7 @@ function ClientGalleryPage() {
                         : "Download"}
                     </span>
                     <ChevronDown className="hidden h-3 w-3 opacity-80 md:inline" />
-                  </button>
+                  </MagneticButton>
 
                   {lightboxDownloadMenuOpen && (
                     <DownloadQualityMenu
@@ -2217,7 +2265,7 @@ function ClientGalleryPage() {
                     Album selection completed &amp; locked. Contact our studio if you wish to add more photos.
                   </div>
                 ) : (
-                  <button
+                  <MagneticButton
                     type="button"
                     disabled={savingSelection}
                     onClick={handleCompleteSelection}
@@ -2227,7 +2275,7 @@ function ClientGalleryPage() {
                     {savingSelection
                       ? "Completing & Locking Selection..."
                       : "Complete & Send Selection →"}
-                  </button>
+                  </MagneticButton>
                 )}
               </div>
             )}

@@ -1,6 +1,19 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Lock } from "lucide-react";
+import {
+  AmbientToneCanvas,
+  BrandMarqueeTicker,
+  CountUpNumber,
+  DesktopSectionDeck,
+  KineticHeading,
+  MagneticAnchor,
+  RackFocus,
+  SectionNavDots,
+  useIsFinePointer,
+  usePrefersReducedMotion,
+  VelocityMarquee,
+} from "@/components/MotionPrimitives";
 import logoAsset from "@/assets/logo.png";
 import cocoonLogoAsset from "@/assets/cocoon/cocoon-logo.png";
 import { cocoonByCategory } from "@/data/cocoonAssets";
@@ -189,21 +202,47 @@ export function Header({ variant = "weddings" }: { variant?: "weddings" | "cocoo
   const isCocoon = variant === "cocoon";
   const navItems = isCocoon ? COCOON_NAV : NAV;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    let rafId = 0;
+    const check = () => {
+      rafId = 0;
+      setIsScrolled((window.scrollY || 0) > 40);
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(check);
+    };
+    check();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
 
   return (
     <header
-      className={
-        isCocoon
-          ? "sticky top-0 z-50 w-full max-w-[100vw] overflow-x-clip border-b border-black/5 bg-[#faf8f5]/80 backdrop-blur-md"
-          : "glass sticky top-0 z-50 w-full max-w-[100vw] overflow-x-clip"
-      }
+      className={`sticky top-0 z-50 w-full max-w-[100vw] overflow-x-clip border-b transition-all duration-300 ease-out ${
+        isScrolled
+          ? isCocoon
+            ? "border-black/8 bg-[#faf8f5]/85 shadow-sm backdrop-blur-md"
+            : "border-[color:var(--olive)]/10 bg-white/82 shadow-sm backdrop-blur-md"
+          : isCocoon
+            ? "border-transparent bg-[#faf8f5]/45 backdrop-blur-xs"
+            : "border-transparent bg-transparent"
+      }`}
     >
       <div
-        className={
+        className={`transition-all duration-300 ${
           isCocoon
-            ? "flex w-full max-w-[100vw] items-center justify-between gap-2 px-4 py-3 lg:px-12 lg:py-4"
-            : "mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6 lg:py-4"
-        }
+            ? `flex w-full max-w-[100vw] items-center justify-between gap-2 px-4 lg:px-12 ${
+                isScrolled ? "py-2.5 lg:py-3" : "py-3.5 lg:py-5"
+              }`
+            : `mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 ${
+                isScrolled ? "py-2.5 lg:py-3" : "py-3.5 lg:py-5"
+              }`
+        }`}
       >
         <Link
           to={isCocoon ? "/cocoon" : "/"}
@@ -360,15 +399,68 @@ export function Header({ variant = "weddings" }: { variant?: "weddings" | "cocoo
 
 /* ---------- Hero ---------- */
 export function Hero() {
+  const textColRef = useRef<HTMLDivElement>(null);
+  const photoRefs = useRef<(HTMLImageElement | null)[]>([]);
+  const reducedMotion = usePrefersReducedMotion();
+  const isFinePointer = useIsFinePointer();
+
+  useEffect(() => {
+    if (reducedMotion || !isFinePointer) return;
+    let rafId = 0;
+
+    const update = () => {
+      rafId = 0;
+      const isDesktop = window.innerWidth >= 1024;
+      if (!isDesktop) {
+        if (textColRef.current) {
+          textColRef.current.style.opacity = "";
+          textColRef.current.style.transform = "";
+        }
+        photoRefs.current.forEach((img) => {
+          if (img) img.style.transform = "";
+        });
+        return;
+      }
+      const p = Math.max(0, Math.min(1, window.scrollY / 560));
+      if (textColRef.current) {
+        textColRef.current.style.opacity = (1 - p * 0.85).toFixed(3);
+        textColRef.current.style.transform = `translate3d(0, ${(-32 * p).toFixed(1)}px, 0)`;
+      }
+      const scale = (1 + p * 0.03).toFixed(4);
+      photoRefs.current.forEach((img, idx) => {
+        if (!img) return;
+        const dir = idx % 2 === 0 ? 1 : -1;
+        const dy = (dir * 18 * p).toFixed(1);
+        img.style.transform = `translate3d(0, ${dy}px, 0) scale(${scale})`;
+      });
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [isFinePointer, reducedMotion]);
+
   return (
     <section id="home" className="relative overflow-hidden">
       <div className="pointer-events-none absolute -top-40 -right-40 h-[520px] w-[520px] rounded-full bg-[color:var(--olive-tint)] blur-3xl" />
       <div className="pointer-events-none absolute -bottom-40 -left-40 h-[420px] w-[420px] rounded-full bg-[color:var(--olive-tint)] blur-3xl" />
       <div className="relative mx-auto grid max-w-7xl gap-8 px-6 pt-6 pb-20 lg:grid-cols-12 lg:gap-16 lg:pt-28 lg:pb-28">
-        <div className="order-2 lg:order-1 lg:col-span-7">
+        <div
+          ref={textColRef}
+          className="order-2 will-change-[transform,opacity] lg:order-1 lg:col-span-7"
+        >
           <span className="inline-flex items-center gap-2 rounded-full border border-[color:var(--olive)]/20 bg-white px-4 py-1.5 text-xs font-medium uppercase tracking-[0.18em] text-[color:var(--olive)]">
             <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--olive)]" />
-            Est. 2020 · 100+ Weddings
+            Est. <CountUpNumber end={2020} start={2010} /> · <CountUpNumber end={100} start={40} suffix="+" /> Weddings
           </span>
           <h1 className="mt-5 font-display text-4xl leading-[1.06] font-semibold text-foreground sm:text-6xl lg:mt-6 lg:text-7xl lg:leading-[1.05]">
             Capturing <span className="italic text-[color:var(--olive)]">timeless dreams</span>
@@ -386,13 +478,13 @@ export function Hero() {
             <Link
               to="/packages"
               hash="builder"
-              className="rounded-2xl bg-[color:var(--olive)] px-7 py-4 text-sm font-semibold text-white shadow-lg shadow-[color:var(--olive)]/20 transition-transform hover:scale-[1.02]"
+              className="rounded-2xl bg-[color:var(--olive)] px-7 py-4 text-sm font-semibold text-white shadow-lg shadow-[color:var(--olive)]/20 transition-transform duration-200 hover:scale-[1.02] active:scale-[0.97]"
             >
               Build Your Custom Package →
             </Link>
             <Link
               to="/packages"
-              className="rounded-2xl border border-[color:var(--olive)]/25 bg-white px-7 py-4 text-sm font-semibold text-[color:var(--olive)] transition-colors hover:bg-[color:var(--olive-tint)]"
+              className="rounded-2xl border border-[color:var(--olive)]/25 bg-white px-7 py-4 text-sm font-semibold text-[color:var(--olive)] transition-all duration-200 hover:bg-[color:var(--olive-tint)] active:scale-[0.97]"
             >
               View Standard Packages
             </Link>
@@ -408,28 +500,40 @@ export function Hero() {
         </div>
         <div className="relative order-1 lg:order-2 lg:col-span-5">
           <div className="grid grid-cols-2 gap-3 lg:gap-4">
-            <img 
-              src={PHOTOS[0]} 
-              alt="Romantic Candid Wedding Couple Portrait in South India - The Photocrafters" 
-              className="aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg lg:aspect-[3/4] lg:rounded-3xl lg:object-center" 
+            <img
+              ref={(el) => {
+                photoRefs.current[0] = el;
+              }}
+              src={PHOTOS[0]}
+              alt="Romantic Candid Wedding Couple Portrait in South India - The Photocrafters"
+              className="aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg will-change-transform lg:aspect-[3/4] lg:rounded-3xl lg:object-center"
               decoding="async"
             />
-            <img 
-              src={PHOTOS[1]} 
-              alt="Candid Marriage Reception Moment in Kerala - The Photocrafters" 
-              className="mt-4 aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg lg:mt-10 lg:aspect-[3/4] lg:rounded-3xl lg:object-center" 
+            <img
+              ref={(el) => {
+                photoRefs.current[1] = el;
+              }}
+              src={PHOTOS[1]}
+              alt="Candid Marriage Reception Moment in Kerala - The Photocrafters"
+              className="mt-4 aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg will-change-transform lg:mt-10 lg:aspect-[3/4] lg:rounded-3xl lg:object-center"
               decoding="async"
             />
-            <img 
-              src={PHOTOS[2]} 
-              alt="Outdoor Pre-wedding Photoshoot Couple Pose - The Photocrafters" 
-              className="aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg lg:aspect-[3/4] lg:rounded-3xl lg:object-center" 
+            <img
+              ref={(el) => {
+                photoRefs.current[2] = el;
+              }}
+              src={PHOTOS[2]}
+              alt="Outdoor Pre-wedding Photoshoot Couple Pose - The Photocrafters"
+              className="aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg will-change-transform lg:aspect-[3/4] lg:rounded-3xl lg:object-center"
               decoding="async"
             />
-            <img 
-              src={PHOTOS[3]} 
-              alt="Vibrant Haldi Ceremony Celebration Portrait - The Photocrafters" 
-              className="mt-4 aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg lg:mt-10 lg:aspect-[3/4] lg:rounded-3xl lg:object-center" 
+            <img
+              ref={(el) => {
+                photoRefs.current[3] = el;
+              }}
+              src={PHOTOS[3]}
+              alt="Vibrant Haldi Ceremony Celebration Portrait - The Photocrafters"
+              className="mt-4 aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg will-change-transform lg:mt-10 lg:aspect-[3/4] lg:rounded-3xl lg:object-center"
               decoding="async"
             />
           </div>
@@ -628,7 +732,7 @@ export function Packages() {
           <Block label="Deliverables" items={p.deliverables} inverted={p.featured} />
           <Block label="Complimentary" items={p.comp} inverted={p.featured} />
         </div>
-        <a
+        <MagneticAnchor
           href={`https://wa.me/916282075839?text=${encodeURIComponent(`Hello! I am interested in the ${p.name} package priced at ${p.price}. Can we discuss this further?`)}`}
           target="_blank"
           rel="noopener noreferrer"
@@ -641,14 +745,14 @@ export function Packages() {
           }`}
         >
           Enquire →
-        </a>
+        </MagneticAnchor>
       </article>
     );
   };
 
   return (
     <section id="packages" className="mx-auto max-w-7xl px-6 py-20 sm:py-32">
-      <div className="mx-auto max-w-2xl text-center">
+      <KineticHeading className="mx-auto max-w-2xl text-center">
         <span className="text-xs font-medium uppercase tracking-[0.22em] text-[color:var(--olive)]">
           Curated collections
         </span>
@@ -658,7 +762,7 @@ export function Packages() {
         <p className="mt-4 text-foreground/60">
           Four thoughtfully crafted collections. Or design your own below.
         </p>
-      </div>
+      </KineticHeading>
 
       {/* Mobile (< md): Horizontal Swipeable Carousel with Peeking Adjacent Cards & Dots */}
       <div className="mt-8 -mx-6 md:hidden">
@@ -691,9 +795,11 @@ export function Packages() {
       </div>
 
       {/* Desktop (md+): Multi-Column Grid */}
-      <div className="mt-16 hidden gap-6 md:grid md:grid-cols-2 xl:grid-cols-4">
-        {PACKAGES.map((p, idx) => renderWeddingCard(p, idx, false))}
-      </div>
+      <DesktopSectionDeck className="mt-16 hidden md:block">
+        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+          {PACKAGES.map((p, idx) => renderWeddingCard(p, idx, false))}
+        </div>
+      </DesktopSectionDeck>
     </section>
   );
 }
@@ -1198,7 +1304,7 @@ Estimated Total: ${formattedTotal}`;
   return (
     <section id="builder" className="bg-[color:var(--olive-tint)]/40 py-24 sm:py-32">
       <div className="mx-auto max-w-6xl px-6">
-        <div className="mx-auto max-w-2xl text-center">
+        <KineticHeading className="mx-auto max-w-2xl text-center">
           <span className="text-xs font-medium uppercase tracking-[0.22em] text-[color:var(--olive)]">
             Design your day
           </span>
@@ -1208,7 +1314,7 @@ Estimated Total: ${formattedTotal}`;
           <p className="mt-4 text-foreground/60">
             Toggle exactly what you need. Your estimate updates instantly.
           </p>
-        </div>
+        </KineticHeading>
 
         <div className="mt-14 grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Left Column: Form content */}
@@ -1866,32 +1972,34 @@ export function Gallery() {
 
   return (
     <section ref={galleryRef} id="gallery" className="mx-auto max-w-7xl px-6 py-24 sm:py-32">
-      <div className="mx-auto max-w-2xl text-center">
+      <KineticHeading className="mx-auto max-w-2xl text-center">
         <span className="text-xs font-medium uppercase tracking-[0.22em] text-[color:var(--olive)]">
           Selected work
         </span>
         <h2 className="mt-4 font-display text-4xl font-semibold sm:text-5xl">Moments, remembered.</h2>
-      </div>
+      </KineticHeading>
 
       <div className={isExpanded ? "h-auto" : "max-h-[800px] sm:max-h-[1000px] overflow-hidden relative"}>
         <div className="mt-14 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 items-start">
           {columns.map((col, colIdx) => (
             <div key={colIdx} className="flex flex-col gap-5">
               {col.map(({ img, alt, aspect, originalIndex }) => (
-                <button
-                  key={originalIndex}
-                  onClick={() => setCurrentIndex(originalIndex)}
-                  className={`block w-full overflow-hidden rounded-3xl transition-transform hover:scale-[1.01] cursor-pointer ${aspect}`}
-                  aria-label={alt}
-                >
-                  <img
-                    src={img}
-                    alt={alt}
-                    className="h-full w-full object-cover"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </button>
+                <RackFocus key={originalIndex} delayMs={(originalIndex % 4) * 55}>
+                  <button
+                    data-view-cursor="true"
+                    onClick={() => setCurrentIndex(originalIndex)}
+                    className={`group block w-full overflow-hidden rounded-3xl bg-[#eef2ef] transition-transform duration-300 cursor-pointer active:scale-[0.98] ${aspect}`}
+                    aria-label={alt}
+                  >
+                    <img
+                      src={img}
+                      alt={alt}
+                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </button>
+                </RackFocus>
               ))}
             </div>
           ))}
@@ -2026,7 +2134,7 @@ export function Reviews({ variant = "weddings" }: { variant?: "weddings" | "coco
   const isCocoon = variant === "cocoon";
   return (
     <section id="reviews" className="overflow-hidden py-24 sm:py-32">
-      <div className="mx-auto max-w-2xl px-6 text-center">
+      <KineticHeading className="mx-auto max-w-2xl px-6 text-center">
         <span
           className={`text-xs font-medium uppercase tracking-[0.22em] ${
             isCocoon ? "text-[#5f7367]" : "text-[color:var(--olive)]"
@@ -2044,7 +2152,7 @@ export function Reviews({ variant = "weddings" }: { variant?: "weddings" | "coco
         <p className={`mt-4 ${isCocoon ? "text-[#2c3530]/65" : "text-foreground/60"}`}>
           Tap any card to read all reviews.
         </p>
-      </div>
+      </KineticHeading>
       {/* Mobile (< md) on Cocoon: compact horizontal swipe row */}
       {isCocoon && (
         <div className="mt-10 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-5 pb-2 no-scrollbar md:hidden">
@@ -2089,52 +2197,54 @@ export function Reviews({ variant = "weddings" }: { variant?: "weddings" | "coco
               isCocoon ? "from-[#faf8f5]" : "from-background"
             }`}
           />
-          <div className="flex w-max animate-marquee gap-5 group-hover:[animation-play-state:paused]">
-            {stream.map((r, i) => (
-              <a
-                key={i}
-                href="https://www.google.com/search?sca_esv=641454aca0393425&hl=en-IN&sxsrf=APpeQnvSdgLEuL-KA75xl4NQmK7NPJAgAw:1784228635286&kgmid=/g/11wbjsq3xn&q=The+Photocrafters+weddings+%26+Events&shem=epsd1,ltae,rimspwouoe&shndl=30&source=sh/x/loc/act/m1/3&kgs=70ce021c9d4deefa&utm_source=epsd1,ltae,rimspwouoe,sh/x/loc/act/m1/3#mpd=~11439739493251826943/customers/reviews&lrd=0x3b08839be9ec0819:0x1308efa187c4a0c7,1"
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`block w-[340px] shrink-0 cursor-pointer rounded-3xl border bg-white p-6 text-left no-underline shadow-sm transition-shadow hover:shadow-md ${
-                  isCocoon ? "border-[#3f5246]/12" : "border-[color:var(--olive)]/12"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`grid h-10 w-10 place-items-center rounded-full font-display text-sm font-semibold ${
-                      isCocoon
-                        ? "bg-[#eef2ef] text-[#3f5246]"
-                        : "bg-[color:var(--olive-tint)] text-[color:var(--olive)]"
-                    }`}
-                  >
-                    {r.name[0].toUpperCase()}
-                  </div>
-                  <div className="min-w-0">
-                    <div
-                      className={`truncate text-sm font-semibold ${
-                        isCocoon ? "text-[#2c3530]" : "text-foreground"
-                      }`}
-                    >
-                      {r.name}
-                    </div>
-                    <div className="flex gap-0.5 text-[#f4b400]" aria-label="5 stars">
-                      {"★★★★★".split("").map((s, k) => (
-                        <span key={k}>{s}</span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                <p
-                  className={`mt-4 text-sm leading-relaxed ${
-                    isCocoon ? "text-[#2c3530]/75" : "text-foreground/70"
+          <VelocityMarquee baseSpeedPxPerSec={38}>
+            <div className="flex gap-5 pr-5">
+              {stream.map((r, i) => (
+                <a
+                  key={i}
+                  href="https://www.google.com/search?sca_esv=641454aca0393425&hl=en-IN&sxsrf=APpeQnvSdgLEuL-KA75xl4NQmK7NPJAgAw:1784228635286&kgmid=/g/11wbjsq3xn&q=The+Photocrafters+weddings+%26+Events&shem=epsd1,ltae,rimspwouoe&shndl=30&source=sh/x/loc/act/m1/3&kgs=70ce021c9d4deefa&utm_source=epsd1,ltae,rimspwouoe,sh/x/loc/act/m1/3#mpd=~11439739493251826943/customers/reviews&lrd=0x3b08839be9ec0819:0x1308efa187c4a0c7,1"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`block w-[340px] shrink-0 cursor-pointer rounded-3xl border bg-white p-6 text-left no-underline shadow-sm transition-shadow hover:shadow-md ${
+                    isCocoon ? "border-[#3f5246]/12" : "border-[color:var(--olive)]/12"
                   }`}
                 >
-                  &quot;{r.text}&quot;
-                </p>
-              </a>
-            ))}
-          </div>
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`grid h-10 w-10 place-items-center rounded-full font-display text-sm font-semibold ${
+                        isCocoon
+                          ? "bg-[#eef2ef] text-[#3f5246]"
+                          : "bg-[color:var(--olive-tint)] text-[color:var(--olive)]"
+                      }`}
+                    >
+                      {r.name[0].toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <div
+                        className={`truncate text-sm font-semibold ${
+                          isCocoon ? "text-[#2c3530]" : "text-foreground"
+                        }`}
+                      >
+                        {r.name}
+                      </div>
+                      <div className="flex gap-0.5 text-[#f4b400]" aria-label="5 stars">
+                        {"★★★★★".split("").map((s, k) => (
+                          <span key={k}>{s}</span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <p
+                    className={`mt-4 text-sm leading-relaxed ${
+                      isCocoon ? "text-[#2c3530]/75" : "text-foreground/70"
+                    }`}
+                  >
+                    &quot;{r.text}&quot;
+                  </p>
+                </a>
+              ))}
+            </div>
+          </VelocityMarquee>
         </div>
       </div>
     </section>
@@ -2159,15 +2269,16 @@ export function OtherServices() {
   return (
     <section id="services" className="bg-[color:var(--olive)] py-24 text-white sm:py-32">
       <div className="mx-auto max-w-6xl px-6">
-        <div className="mx-auto max-w-2xl text-center">
+        <KineticHeading className="mx-auto max-w-2xl text-center">
           <span className="text-xs font-medium uppercase tracking-[0.22em] text-white/60">
             Beyond weddings
           </span>
           <h2 className="mt-4 font-display text-4xl font-semibold sm:text-5xl">
             Not looking for a wedding shoot? We do more.
           </h2>
-        </div>
-        <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        </KineticHeading>
+        <DesktopSectionDeck className="mt-14">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {SERVICES.map((s) =>
             s.cocoonTab ? (
               <Link
@@ -2197,16 +2308,17 @@ export function OtherServices() {
               </a>
             ),
           )}
-        </div>
+          </div>
+        </DesktopSectionDeck>
         <div className="mt-14 text-center">
-          <a
+          <MagneticAnchor
             href={`https://wa.me/916282075839?text=${encodeURIComponent("Hello! I would like to discuss a custom photography project with you.")}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-block rounded-2xl bg-white px-7 py-4 text-sm font-semibold text-[color:var(--olive)] transition-transform hover:scale-[1.02]"
           >
             Contact Us for Custom Projects →
-          </a>
+          </MagneticAnchor>
         </div>
       </div>
     </section>
@@ -2426,57 +2538,72 @@ export function CocoonSwitcherBanner() {
 
   return (
     <section className="relative z-10 mx-auto max-w-7xl px-6 pt-2 pb-6 sm:pt-4">
-      <div className="relative flex flex-col justify-between gap-6 overflow-hidden rounded-3xl border border-[#c5b49b]/50 bg-[#faf8f5] p-6 shadow-sm sm:p-8 lg:flex-row lg:items-center">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-          {previews.length > 0 && (
-            <div className="relative z-10 flex shrink-0 items-center -space-x-3 pt-0.5">
-              {previews.map((item) => (
-                <img
-                  key={item.id}
-                  src={item.img}
-                  alt={item.alt}
-                  className="h-16 w-16 rounded-full border-2 border-white object-cover object-top shadow-sm sm:h-20 sm:w-20"
-                  loading="lazy"
-                  decoding="async"
-                />
-              ))}
+      <RackFocus>
+        <div className="relative flex flex-col justify-between gap-6 overflow-hidden rounded-3xl border border-[#c5b49b]/50 bg-[#faf8f5] p-6 shadow-sm sm:p-8 lg:flex-row lg:items-center">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            {previews.length > 0 && (
+              <div className="relative z-10 flex shrink-0 items-center -space-x-3 pt-0.5">
+                {previews.map((item) => (
+                  <img
+                    key={item.id}
+                    src={item.img}
+                    alt={item.alt}
+                    className="h-16 w-16 rounded-full border-2 border-white object-cover object-top shadow-sm sm:h-20 sm:w-20"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                ))}
+              </div>
+            )}
+            <div>
+              <img
+                src={cocoonLogoAsset}
+                alt="Cocoon by The Crafters"
+                className="h-10 w-auto object-contain sm:h-12"
+                loading="lazy"
+                decoding="async"
+              />
+              <h2 className="mt-3 font-display text-xl font-semibold text-[#2c3530] sm:text-2xl">
+                Maternity, Newborn, Baptism, Holy Communion &amp; Birthday
+              </h2>
+              <p className="mt-1 text-xs text-[#5f7367] sm:text-sm">
+                Dedicated family &amp; child milestone collections, highlight films, and heirloom story albums.
+              </p>
             </div>
-          )}
-          <div>
-            <img
-              src={cocoonLogoAsset}
-              alt="Cocoon by The Crafters"
-              className="h-10 w-auto object-contain sm:h-12"
-              loading="lazy"
-              decoding="async"
-            />
-            <h2 className="mt-3 font-display text-xl font-semibold text-[#2c3530] sm:text-2xl">
-              Maternity, Newborn, Baptism, Holy Communion &amp; Birthday
-            </h2>
-            <p className="mt-1 text-xs text-[#5f7367] sm:text-sm">
-              Dedicated family &amp; child milestone collections, highlight films, and heirloom story albums.
-            </p>
           </div>
+          <Link
+            to="/cocoon"
+            className="inline-flex shrink-0 items-center justify-center rounded-2xl bg-[#3f5246] px-6 py-3.5 text-sm font-semibold text-white shadow-md shadow-[#3f5246]/15 transition-transform duration-200 hover:scale-[1.02] active:scale-[0.97]"
+          >
+            Explore Cocoon →
+          </Link>
         </div>
-        <Link
-          to="/cocoon"
-          className="inline-flex shrink-0 items-center justify-center rounded-2xl bg-[#3f5246] px-6 py-3.5 text-sm font-semibold text-white shadow-md shadow-[#3f5246]/15 transition-transform hover:scale-[1.02]"
-        >
-          Explore Cocoon →
-        </Link>
-      </div>
+      </RackFocus>
     </section>
   );
 }
 
+const WEDDINGS_SECTIONS = [
+  { id: "home", label: "Home" },
+  { id: "packages", label: "Packages" },
+  { id: "builder", label: "Custom Quote" },
+  { id: "gallery", label: "Gallery" },
+  { id: "reviews", label: "Reviews" },
+  { id: "services", label: "Services" },
+  { id: "contact", label: "Contact" },
+];
+
 /* ---------- Page ---------- */
 function Landing() {
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="relative min-h-screen text-foreground">
+      <AmbientToneCanvas stops={["#ffffff", "#f4f6f4", "#eef2ee"]} />
       <Header />
+      <SectionNavDots sections={WEDDINGS_SECTIONS} />
       <main>
         <Hero />
         <CocoonSwitcherBanner />
+        <BrandMarqueeTicker variant="weddings" />
         <Packages />
         <Builder />
         <Gallery />

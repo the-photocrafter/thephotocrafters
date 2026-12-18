@@ -16,6 +16,18 @@ import {
 } from "@/data/cocoonPackages";
 import { HighlightVideos } from "@/components/HighlightVideos";
 import { CocoonBuilder } from "@/components/CocoonBuilder";
+import {
+  AmbientToneCanvas,
+  BrandMarqueeTicker,
+  DesktopSectionDeck,
+  KineticHeading,
+  MagneticAnchor,
+  RackFocus,
+  SectionNavDots,
+  SlidingPillTabs,
+  useIsFinePointer,
+  usePrefersReducedMotion,
+} from "@/components/MotionPrimitives";
 
 const cocoonSchema = {
   "@context": "https://schema.org",
@@ -156,6 +168,53 @@ function CocoonHero({
 }: {
   onJumpToCategory: (tab: PackageTabId) => void;
 }) {
+  const heroTextRef = useRef<HTMLDivElement>(null);
+  const heroImgRef = useRef<HTMLImageElement>(null);
+  const reducedMotion = usePrefersReducedMotion();
+  const isFinePointer = useIsFinePointer();
+
+  useEffect(() => {
+    if (reducedMotion || !isFinePointer) return;
+    let rafId = 0;
+
+    const update = () => {
+      rafId = 0;
+      if (window.innerWidth < 1024) {
+        if (heroTextRef.current) {
+          heroTextRef.current.style.opacity = "";
+          heroTextRef.current.style.transform = "";
+        }
+        if (heroImgRef.current) {
+          heroImgRef.current.style.transform = "";
+        }
+        return;
+      }
+      const p = Math.max(0, Math.min(1, window.scrollY / 520));
+      if (heroTextRef.current) {
+        heroTextRef.current.style.opacity = (1 - p * 0.85).toFixed(3);
+        heroTextRef.current.style.transform = `translate3d(0, ${(-28 * p).toFixed(1)}px, 0)`;
+      }
+      if (heroImgRef.current) {
+        const scale = (1 + p * 0.03).toFixed(4);
+        const ty = (14 * p).toFixed(1);
+        heroImgRef.current.style.transform = `translate3d(0, ${ty}px, 0) scale(${scale})`;
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [isFinePointer, reducedMotion]);
+
   return (
     <section
       id="home"
@@ -164,9 +223,10 @@ function CocoonHero({
       {/* Desktop full-bleed hero image (zero vertical seam) */}
       {heroCocoonImage && (
         <img
+          ref={heroImgRef}
           src={heroCocoonImage}
           alt="Newborn baby wrapped in olive knit blanket with white roses and bunny — Cocoon by The Crafters"
-          className="pointer-events-none hidden lg:block lg:absolute lg:inset-0 lg:h-full lg:w-full lg:object-cover lg:object-right"
+          className="pointer-events-none hidden will-change-transform lg:block lg:absolute lg:inset-0 lg:h-full lg:w-full lg:object-cover lg:object-right"
           decoding="async"
         />
       )}
@@ -187,7 +247,10 @@ function CocoonHero({
         </div>
       )}
 
-      <div className="relative z-10 -mt-6 w-full px-5 pb-10 lg:mt-0 lg:px-12 lg:py-12">
+      <div
+        ref={heroTextRef}
+        className="relative z-10 -mt-6 w-full px-5 pb-10 will-change-[transform,opacity] lg:mt-0 lg:px-12 lg:py-12"
+      >
         <div className="max-w-xl lg:max-w-[44%]">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/60 bg-white px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#3f5246] shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-[#3f5246]" />
@@ -232,18 +295,18 @@ function CocoonHero({
           </div>
 
           <div className="mt-6 flex flex-wrap gap-3">
-            <a
+            <MagneticAnchor
               href="#builder"
               className="rounded-2xl bg-[#3f5246] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#3f5246]/20 transition-transform hover:scale-[1.02]"
             >
               Build Your Custom Package →
-            </a>
-            <a
+            </MagneticAnchor>
+            <MagneticAnchor
               href="#packages"
               className="rounded-2xl border border-[#3f5246]/25 bg-white px-6 py-3.5 text-sm font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef]"
             >
               View Milestone Packages
-            </a>
+            </MagneticAnchor>
           </div>
         </div>
       </div>
@@ -432,7 +495,7 @@ function CocoonPackages({
           )}
         </div>
 
-        <a
+        <MagneticAnchor
           href={`https://wa.me/916282075839?text=${encodeURIComponent(
             `Hello Cocoon by The Crafters! I am interested in the ${current.label} — ${pkg.name} package priced at ${pkg.price}. Can we discuss availability and details?`,
           )}`}
@@ -447,14 +510,14 @@ function CocoonPackages({
           }`}
         >
           Enquire →
-        </a>
+        </MagneticAnchor>
       </article>
     );
   };
 
   return (
     <section id="packages" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:py-32">
-      <div className="mx-auto max-w-2xl text-center">
+      <KineticHeading className="mx-auto max-w-2xl text-center">
         <span className="text-xs font-medium uppercase tracking-[0.22em] text-[#5f7367]">
           Curated collections
         </span>
@@ -464,39 +527,19 @@ function CocoonPackages({
         <p className="mt-3 text-sm text-[#2c3530]/70 sm:mt-4 sm:text-base">
           Select a milestone below to explore transparent collections, or design your own multi-milestone bundle.
         </p>
-      </div>
+      </KineticHeading>
 
-      {/* 6 Clean Pill Tabs */}
-      <div className="mt-8 flex flex-wrap justify-center gap-2 sm:mt-12 sm:gap-2.5">
-        {COCOON_PACKAGE_TABS.map((tab) => {
-          const isActive = tab.id === activeTab;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onTabChange(tab.id)}
-              className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all sm:px-5 sm:py-2.5 sm:text-sm ${
-                isActive
-                  ? "bg-[#3f5246] text-white shadow-md shadow-[#3f5246]/20"
-                  : "border border-[#3f5246]/18 bg-white text-[#2c3530]/80 hover:border-[#3f5246]/45 hover:bg-[#eef2ef]/60"
-              }`}
-            >
-              <span>{tab.label}</span>
-              {tab.badge && (
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
-                    isActive
-                      ? "bg-[#c5b49b] text-[#2c3530]"
-                      : "bg-[#c5b49b]/35 text-[#2c3530]"
-                  }`}
-                >
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      {/* 6 Clean Sliding-Pill Tabs */}
+      <SlidingPillTabs
+        tabs={COCOON_PACKAGE_TABS.map((tab) => ({
+          id: tab.id,
+          label: tab.label,
+          badge: tab.badge,
+        }))}
+        activeId={activeTab}
+        onChange={(id) => onTabChange(id as PackageTabId)}
+        className="mt-8 flex flex-wrap justify-center gap-2 sm:mt-12 sm:gap-2.5"
+      />
 
       <p className="mt-4 text-center text-xs text-[#5f7367] sm:mt-5 sm:text-sm">
         {current.subtitle}
@@ -537,11 +580,13 @@ function CocoonPackages({
       </div>
 
       {/* Desktop (md+): Standard Multi-Column Grid */}
-      <div className={`mt-10 hidden gap-6 md:grid ${gridColsClass}`}>
-        {current.packages.map((pkg, idx) =>
-          renderPackageCard(pkg, idx, false),
-        )}
-      </div>
+      <DesktopSectionDeck className="mt-10 hidden md:block">
+        <div className={`grid gap-6 ${gridColsClass}`}>
+          {current.packages.map((pkg, idx) =>
+            renderPackageCard(pkg, idx, false),
+          )}
+        </div>
+      </DesktopSectionDeck>
     </section>
   );
 }
@@ -691,35 +736,22 @@ function CocoonGallery() {
       id="gallery"
       className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:py-32"
     >
-      <div className="mx-auto max-w-2xl text-center">
+      <KineticHeading className="mx-auto max-w-2xl text-center">
         <span className="text-xs font-medium uppercase tracking-[0.22em] text-[#5f7367]">
           Selected work
         </span>
         <h2 className="mt-3 font-display text-3xl font-semibold text-[#2c3530] sm:mt-4 sm:text-4xl lg:text-5xl">
           Little milestones, treasured forever.
         </h2>
-      </div>
+      </KineticHeading>
 
-      {/* Category Filter Pills */}
-      <div className="mt-8 flex flex-wrap justify-center gap-2 sm:mt-10">
-        {GALLERY_FILTERS.map((cat) => {
-          const isActive = cat === filter;
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => handleFilterChange(cat)}
-              className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all sm:px-4 sm:py-2 sm:text-sm ${
-                isActive
-                  ? "bg-[#3f5246] text-white shadow-sm"
-                  : "border border-[#3f5246]/18 bg-white text-[#2c3530]/75 hover:border-[#3f5246]/45 hover:bg-[#eef2ef]/60"
-              }`}
-            >
-              {cat}
-            </button>
-          );
-        })}
-      </div>
+      {/* Category Filter Sliding Pills */}
+      <SlidingPillTabs
+        tabs={GALLERY_FILTERS.map((cat) => ({ id: cat, label: cat }))}
+        activeId={filter}
+        onChange={(cat) => handleFilterChange(cat as "All" | CocoonCategory)}
+        className="mt-8 flex flex-wrap justify-center gap-2 sm:mt-10"
+      />
 
       {/* Wrapper ensures overflow-hidden when collapsed and flush bottom-0 fade */}
       <div
@@ -733,23 +765,25 @@ function CocoonGallery() {
           {columns.map((col, colIdx) => (
             <div key={colIdx} className="flex flex-col gap-3 sm:gap-5">
               {col.map(({ id, img, alt, aspect, originalIndex }) => (
-                <button
-                  key={`${filter}-${id}`}
-                  type="button"
-                  onClick={() => setCurrentIndex(originalIndex)}
-                  className={`block w-full cursor-pointer overflow-hidden rounded-2xl bg-[#eef2ef] transition-transform hover:scale-[1.01] sm:rounded-3xl ${
-                    !isExpanded && isMobileCols ? "aspect-square" : aspect
-                  }`}
-                  aria-label={alt}
-                >
-                  <img
-                    src={img}
-                    alt={alt}
-                    className="h-full w-full object-cover"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </button>
+                <RackFocus key={`${filter}-${id}`} delayMs={(originalIndex % 4) * 55}>
+                  <button
+                    type="button"
+                    data-view-cursor="true"
+                    onClick={() => setCurrentIndex(originalIndex)}
+                    className={`group block w-full cursor-pointer overflow-hidden rounded-2xl bg-[#eef2ef] transition-transform duration-300 active:scale-[0.98] sm:rounded-3xl ${
+                      !isExpanded && isMobileCols ? "aspect-square" : aspect
+                    }`}
+                    aria-label={alt}
+                  >
+                    <img
+                      src={img}
+                      alt={alt}
+                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </button>
+                </RackFocus>
               ))}
             </div>
           ))}
@@ -860,7 +894,7 @@ function MilestoneFaqs() {
   return (
     <section id="faqs" className="bg-[#eef2ef]/55 py-24 sm:py-32">
       <div className="mx-auto max-w-4xl px-6">
-        <div className="mx-auto max-w-2xl text-center">
+        <KineticHeading className="mx-auto max-w-2xl text-center">
           <span className="text-xs font-medium uppercase tracking-[0.22em] text-[#5f7367]">
             Helpful details
           </span>
@@ -870,7 +904,7 @@ function MilestoneFaqs() {
           <p className="mt-4 text-[#2c3530]/70">
             Everything parents ask before booking Maternity, Newborn, Baptism, Communion, and Birthday sessions.
           </p>
-        </div>
+        </KineticHeading>
 
         <div className="mt-12 space-y-3">
           {COCOON_FAQS.map((faq, idx) => {
@@ -909,6 +943,17 @@ function MilestoneFaqs() {
   );
 }
 
+const COCOON_SECTIONS = [
+  { id: "home", label: "Home" },
+  { id: "packages", label: "Packages" },
+  { id: "builder", label: "Calculator" },
+  { id: "gallery", label: "Gallery" },
+  { id: "films", label: "Films" },
+  { id: "reviews", label: "Reviews" },
+  { id: "faqs", label: "FAQs" },
+  { id: "contact", label: "Contact" },
+];
+
 /* ---------- Page ---------- */
 function CocoonPage() {
   const { tab } = Route.useSearch();
@@ -937,7 +982,7 @@ function CocoonPage() {
 
   return (
     <div
-      className="min-h-screen w-full max-w-[100vw] overflow-x-clip bg-[#faf8f5] text-[#2c3530]"
+      className="relative min-h-screen w-full max-w-[100vw] overflow-x-clip text-[#2c3530]"
       style={
         {
           "--olive": "#3f5246",
@@ -946,9 +991,12 @@ function CocoonPage() {
         } as React.CSSProperties
       }
     >
+      <AmbientToneCanvas stops={["#faf8f5", "#f3f5f1", "#eef2ef"]} />
       <Header variant="cocoon" />
+      <SectionNavDots sections={COCOON_SECTIONS} />
       <main>
         <CocoonHero onJumpToCategory={handleJumpToCategory} />
+        <BrandMarqueeTicker variant="cocoon" />
         <CocoonPackages
           activeTab={activePackageTab}
           onTabChange={setActivePackageTab}
