@@ -251,7 +251,12 @@ export const updateAdminGalleryCover = createServerFn({ method: "POST" })
   .validator(
     (
       input: unknown,
-    ): { password: string; id: string; coverPhotoId: string | null } => {
+    ): {
+      password: string;
+      id: string;
+      coverPhotoId: string | null;
+      coverFocalPoint?: string | null;
+    } => {
       const raw = (input ?? {}) as Record<string, unknown>;
       return {
         password: String(raw.password ?? ""),
@@ -260,6 +265,12 @@ export const updateAdminGalleryCover = createServerFn({ method: "POST" })
           typeof raw.coverPhotoId === "string" && raw.coverPhotoId.trim()
             ? raw.coverPhotoId.trim()
             : null,
+        coverFocalPoint:
+          typeof raw.coverFocalPoint === "string"
+            ? raw.coverFocalPoint.trim()
+            : raw.coverFocalPoint === null
+              ? null
+              : undefined,
       };
     },
   )
@@ -271,6 +282,7 @@ export const updateAdminGalleryCover = createServerFn({ method: "POST" })
       data.password,
       data.id,
       data.coverPhotoId,
+      data.coverFocalPoint,
     );
   });
 

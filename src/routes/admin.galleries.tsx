@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   Copy,
+  Crosshair,
   Download,
   ExternalLink,
   Eye,
@@ -27,9 +28,12 @@ import {
 import logoAsset from "@/assets/logo.png";
 import cocoonLogoAsset from "@/assets/cocoon/cocoon-logo.png";
 import {
+  DEFAULT_COVER_FOCAL_POINT,
   extractDriveFolderId,
+  normalizeFocalPoint,
   normalizeSlug,
   normalizeSortOrder,
+  parseFocalPointCoords,
   type AdminGallerySelectionSummary,
   type AdminGallerySummary,
   type DriveGalleryCategory,
@@ -66,6 +70,7 @@ const SUPABASE_SETUP_SQL = `create table if not exists public.client_galleries (
   pin_code text,
   event_date text,
   cover_photo_id text,
+  cover_focal_point text not null default '50% 50%',
   selection_locked boolean not null default false,
   max_selection_limit integer not null default 0,
   allow_downloads boolean not null default true,
@@ -77,6 +82,7 @@ const SUPABASE_SETUP_SQL = `create table if not exists public.client_galleries (
 );
 alter table public.client_galleries
   add column if not exists cover_photo_id text,
+  add column if not exists cover_focal_point text not null default '50% 50%',
   add column if not exists selection_locked boolean not null default false,
   add column if not exists max_selection_limit integer not null default 0,
   add column if not exists allow_downloads boolean not null default true,
@@ -260,6 +266,10 @@ function AdminGalleriesPage() {
   const [coverSavedMessage, setCoverSavedMessage] = useState<string | null>(
     null,
   );
+  const [draftFocalPoint, setDraftFocalPoint] = useState<string>(
+    DEFAULT_COVER_FOCAL_POINT,
+  );
+  const [savingFocalPoint, setSavingFocalPoint] = useState(false);
 
   const extractedFolderId = extractDriveFolderId(driveInput);
 
@@ -603,6 +613,7 @@ function AdminGalleriesPage() {
 
   const handleOpenCoverModal = async (item: AdminGallerySummary) => {
     setCoverModalGallery(item);
+    setDraftFocalPoint(normalizeFocalPoint(item.cover_focal_point));
     setCoverModalLoading(true);
     setCoverModalError(null);
     setCoverModalPhotos([]);
@@ -642,15 +653,17 @@ function AdminGalleriesPage() {
           password: adminPassword,
           id: coverModalGallery.id,
           coverPhotoId: photoId,
+          coverFocalPoint: DEFAULT_COVER_FOCAL_POINT,
         },
       });
       setGalleries((prev) =>
         prev.map((g) => (g.id === updated.id ? updated : g)),
       );
       setCoverModalGallery(updated);
+      setDraftFocalPoint(normalizeFocalPoint(updated.cover_focal_point));
       setCoverSavedMessage(
         photoId
-          ? "Custom hero cover photo saved!"
+          ? "Hero cover saved! Click the photo above to fine-tune the focal point."
           : "Reset hero cover to the first photo in the folder.",
       );
     } catch (err) {
@@ -660,6 +673,54 @@ function AdminGalleriesPage() {
     } finally {
       setCoverSavingId(null);
     }
+  };
+
+  const handleSaveFocalPoint = async (focalPointValue: string) => {
+    if (!coverModalGallery) return;
+    const normalized = normalizeFocalPoint(focalPointValue);
+    setDraftFocalPoint(normalized);
+    setSavingFocalPoint(true);
+    setCoverModalError(null);
+
+    try {
+      const updated = await updateAdminGalleryCover({
+        data: {
+          password: adminPassword,
+          id: coverModalGallery.id,
+          coverPhotoId: coverModalGallery.cover_photo_id,
+          coverFocalPoint: normalized,
+        },
+      });
+      setGalleries((prev) =>
+        prev.map((g) => (g.id === updated.id ? updated : g)),
+      );
+      setCoverModalGallery(updated);
+      setDraftFocalPoint(normalizeFocalPoint(updated.cover_focal_point));
+      setCoverSavedMessage(`Hero focal point saved (${normalized}).`);
+    } catch (err) {
+      setCoverModalError(
+        err instanceof Error
+          ? err.message
+          : "Failed to save hero focal point.",
+      );
+    } finally {
+      setSavingFocalPoint(false);
+    }
+  };
+
+  const handleFocalPointClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = Math.max(
+      0,
+      Math.min(100, Math.round(((e.clientX - rect.left) / rect.width) * 100)),
+    );
+    const y = Math.max(
+      0,
+      Math.min(100, Math.round(((e.clientY - rect.top) / rect.height) * 100)),
+    );
+    const nextFocal = `${x}% ${y}%`;
+    void handleSaveFocalPoint(nextFocal);
   };
 
   const handleCopySelectionFilenames = async (
@@ -2130,8 +2191,179 @@ function AdminGalleriesPage() {
               </div>
             )}
 
-            {/* Thumbnail Grid (=s400) */}
+            {/* Focal Point Picker + Thumbnail Grid (=s400) */}
             <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+              {(() => {
+                const activePhoto =
+                  (coverModalGallery.cover_photo_id
+                    ? coverModalPhotos.find(
+                        (p) => p.id === coverModalGallery.cover_photo_id,
+                      )
+                    : undefined) ?? coverModalPhotos[0];
+                const previewUrl = activePhoto
+                  ? activePhoto.gridUrl
+                  : coverModalGallery.cover_photo_id
+                    ? `https://lh3.googleusercontent.com/d/${coverModalGallery.cover_photo_id}=s1200`
+                    : null;
+                const previewFallbackUrl = activePhoto
+                  ? activePhoto.fallbackGridUrl
+                  : coverModalGallery.cover_photo_id
+                    ? `https://drive.google.com/thumbnail?id=${coverModalGallery.cover_photo_id}&sz=w1200`
+                    : null;
+                if (!previewUrl || !previewFallbackUrl || coverModalLoading) {
+                  return null;
+                }
+                const focalCoords = parseFocalPointCoords(draftFocalPoint);
+
+                return (
+                  <div className="mb-6 rounded-2xl border border-[#3f5246]/15 bg-white p-4 shadow-xs sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Crosshair className="h-4 w-4 text-[#3f5246]" />
+                        <h3 className="font-display text-sm font-semibold text-[#2c3530] sm:text-base">
+                          Hero Focal Point Picker
+                        </h3>
+                        <span className="rounded-full bg-[#eef2ef] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#3f5246]">
+                          {draftFocalPoint}
+                        </span>
+                        {savingFocalPoint && (
+                          <span className="text-[11px] font-medium text-[#5f7367]">
+                            Saving...
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={
+                            savingFocalPoint ||
+                            draftFocalPoint === DEFAULT_COVER_FOCAL_POINT
+                          }
+                          onClick={() =>
+                            handleSaveFocalPoint(DEFAULT_COVER_FOCAL_POINT)
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#3f5246]/25 bg-[#faf8f5] px-3 py-1.5 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef] disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reset to Center (50% 50%)
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="mt-1 text-xs text-[#5f7367]">
+                      Click or tap anywhere on the cover photo (e.g. on faces) to keep the subject framed cleanly on both desktop and mobile.
+                    </p>
+
+                    <div className="mt-4 grid gap-5 lg:grid-cols-12 lg:items-center">
+                      {/* Clickable Image with Crosshair */}
+                      <div className="flex justify-center rounded-2xl bg-[#faf8f5] p-3 lg:col-span-7">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          aria-label="Set cover focal point"
+                          onClick={handleFocalPointClick}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              void handleSaveFocalPoint(DEFAULT_COVER_FOCAL_POINT);
+                            }
+                          }}
+                          className="relative inline-block cursor-crosshair overflow-hidden rounded-xl border border-[#3f5246]/20 bg-[#eef2ef] shadow-sm"
+                        >
+                          <img
+                            src={previewUrl}
+                            alt="Hero focal point preview"
+                            referrerPolicy="no-referrer"
+                            draggable={false}
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (img.src !== previewFallbackUrl) {
+                                img.src = previewFallbackUrl;
+                              }
+                            }}
+                            className="block max-h-[240px] w-auto max-w-full select-none"
+                          />
+                          <div
+                            style={{
+                              left: `${focalCoords.x}%`,
+                              top: `${focalCoords.y}%`,
+                            }}
+                            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-150"
+                          >
+                            <div className="absolute left-1/2 top-1/2 h-9 w-px -translate-x-1/2 -translate-y-1/2 bg-white/90 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
+                            <div className="absolute left-1/2 top-1/2 h-px w-9 -translate-x-1/2 -translate-y-1/2 bg-white/90 shadow-[0_0_2px_rgba(0,0,0,0.75)]" />
+                            <div className="relative flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#3f5246]/35 shadow-[0_0_0_1.5px_rgba(44,53,48,0.65)]">
+                              <span className="h-2 w-2 rounded-full bg-white" />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Live Desktop & Mobile Crop Previews */}
+                      <div className="space-y-3 lg:col-span-5">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                          Live Hero Crop Preview
+                        </div>
+                        <div className="flex items-end gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="mb-1 text-[10px] font-medium text-[#5f7367]">
+                              Desktop Wide
+                            </div>
+                            <div className="relative aspect-[16/8] w-full overflow-hidden rounded-xl border border-[#3f5246]/15 bg-[#2c3530]">
+                              <img
+                                src={previewUrl}
+                                alt=""
+                                aria-hidden="true"
+                                referrerPolicy="no-referrer"
+                                style={{ objectPosition: draftFocalPoint }}
+                                onError={(e) => {
+                                  const img = e.currentTarget;
+                                  if (img.src !== previewFallbackUrl) {
+                                    img.src = previewFallbackUrl;
+                                  }
+                                }}
+                                className="h-full w-full object-cover transition-[object-position] duration-150"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                              <div className="absolute inset-x-2.5 bottom-2 truncate font-display text-[11px] font-semibold text-white">
+                                {coverModalGallery.client_name}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="w-20 shrink-0 sm:w-24">
+                            <div className="mb-1 text-[10px] font-medium text-[#5f7367]">
+                              Mobile
+                            </div>
+                            <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl border border-[#3f5246]/15 bg-[#2c3530]">
+                              <img
+                                src={previewUrl}
+                                alt=""
+                                aria-hidden="true"
+                                referrerPolicy="no-referrer"
+                                style={{ objectPosition: draftFocalPoint }}
+                                onError={(e) => {
+                                  const img = e.currentTarget;
+                                  if (img.src !== previewFallbackUrl) {
+                                    img.src = previewFallbackUrl;
+                                  }
+                                }}
+                                className="h-full w-full object-cover transition-[object-position] duration-150"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                              <div className="absolute inset-x-1.5 bottom-1.5 truncate font-display text-[9px] font-semibold text-white">
+                                {coverModalGallery.client_name}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {coverModalLoading ? (
                 <div className="flex flex-col items-center justify-center py-20 text-sm text-[#5f7367]">
                   <RefreshCw className="mb-3 h-6 w-6 animate-spin text-[#3f5246]" />

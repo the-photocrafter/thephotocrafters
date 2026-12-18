@@ -129,6 +129,7 @@ function DriveImage({
   fallbackSrc,
   alt,
   className,
+  style,
   loading = "lazy",
   disableSaveGestures = false,
 }: {
@@ -136,6 +137,7 @@ function DriveImage({
   fallbackSrc: string;
   alt: string;
   className?: string;
+  style?: React.CSSProperties;
   loading?: "lazy" | "eager";
   disableSaveGestures?: boolean;
 }) {
@@ -152,6 +154,7 @@ function DriveImage({
       loading={loading}
       decoding="async"
       referrerPolicy="no-referrer"
+      style={style}
       draggable={!disableSaveGestures}
       onContextMenu={
         disableSaveGestures ? (e) => e.preventDefault() : undefined
@@ -1119,7 +1122,8 @@ function ClientGalleryPage() {
             alt={meta.client_name}
             loading="eager"
             disableSaveGestures={!meta.allow_downloads}
-            className="absolute inset-0 h-full w-full object-cover object-[50%_20%]"
+            style={{ objectPosition: meta.cover_focal_point || "50% 50%" }}
+            className="absolute inset-0 h-full w-full object-cover"
           />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />

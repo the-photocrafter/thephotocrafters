@@ -1,5 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Lock } from "lucide-react";
 import logoAsset from "@/assets/logo.png";
 import cocoonLogoAsset from "@/assets/cocoon/cocoon-logo.png";
 import { cocoonByCategory } from "@/data/cocoonAssets";
@@ -410,25 +411,25 @@ export function Hero() {
             <img 
               src={PHOTOS[0]} 
               alt="Romantic Candid Wedding Couple Portrait in South India - The Photocrafters" 
-              className="aspect-[5/4] w-full rounded-2xl object-cover shadow-lg sm:aspect-[4/3] lg:aspect-[3/4] lg:rounded-3xl" 
+              className="aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg lg:aspect-[3/4] lg:rounded-3xl lg:object-center" 
               decoding="async"
             />
             <img 
               src={PHOTOS[1]} 
               alt="Candid Marriage Reception Moment in Kerala - The Photocrafters" 
-              className="mt-4 aspect-[5/4] w-full rounded-2xl object-cover shadow-lg sm:aspect-[4/3] lg:mt-10 lg:aspect-[3/4] lg:rounded-3xl" 
+              className="mt-4 aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg lg:mt-10 lg:aspect-[3/4] lg:rounded-3xl lg:object-center" 
               decoding="async"
             />
             <img 
               src={PHOTOS[2]} 
               alt="Outdoor Pre-wedding Photoshoot Couple Pose - The Photocrafters" 
-              className="aspect-[5/4] w-full rounded-2xl object-cover shadow-lg sm:aspect-[4/3] lg:aspect-[3/4] lg:rounded-3xl" 
+              className="aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg lg:aspect-[3/4] lg:rounded-3xl lg:object-center" 
               decoding="async"
             />
             <img 
               src={PHOTOS[3]} 
               alt="Vibrant Haldi Ceremony Celebration Portrait - The Photocrafters" 
-              className="mt-4 aspect-[5/4] w-full rounded-2xl object-cover shadow-lg sm:aspect-[4/3] lg:mt-10 lg:aspect-[3/4] lg:rounded-3xl" 
+              className="mt-4 aspect-[4/5] w-full rounded-2xl object-cover object-[50%_20%] shadow-lg lg:mt-10 lg:aspect-[3/4] lg:rounded-3xl lg:object-center" 
               decoding="async"
             />
           </div>
@@ -2215,6 +2216,19 @@ export function OtherServices() {
 /* ---------- Footer / Contact ---------- */
 export function Footer({ variant = "weddings" }: { variant?: "weddings" | "cocoon" }) {
   const isCocoon = variant === "cocoon";
+  const navigate = useNavigate();
+  const logoTapTimestampsRef = useRef<number[]>([]);
+
+  const handleLogoTripleTap = () => {
+    const now = Date.now();
+    const recent = logoTapTimestampsRef.current.filter((t) => now - t <= 1500);
+    recent.push(now);
+    logoTapTimestampsRef.current = recent;
+    if (recent.length >= 3) {
+      logoTapTimestampsRef.current = [];
+      void navigate({ to: "/admin/galleries" });
+    }
+  };
 
   return (
     <footer
@@ -2228,7 +2242,10 @@ export function Footer({ variant = "weddings" }: { variant?: "weddings" | "cocoo
       <div className="mx-auto max-w-6xl px-6 py-20">
         <div className="grid gap-14 lg:grid-cols-2">
           <div>
-            <div className="flex items-center gap-3">
+            <div
+              onClick={handleLogoTripleTap}
+              className="inline-flex items-center gap-3 select-none"
+            >
               {isCocoon ? (
                 <img
                   src={cocoonLogoAsset}
@@ -2324,7 +2341,19 @@ export function Footer({ variant = "weddings" }: { variant?: "weddings" | "cocoo
               : "border-[color:var(--olive)]/10 text-foreground/50"
           }`}
         >
-          <div>© {new Date().getFullYear()} The Photocrafters. All rights reserved.</div>
+          <div className="flex items-center gap-2">
+            <span>
+              © {new Date().getFullYear()}{" "}
+              {isCocoon ? "Cocoon by The Crafters" : "The Photocrafters"}. All rights reserved.
+            </span>
+            <Link
+              to="/admin/galleries"
+              aria-label="Studio Admin"
+              className="inline-flex items-center opacity-30 transition-opacity hover:opacity-80"
+            >
+              <Lock className="h-3.5 w-3.5" />
+            </Link>
+          </div>
           <div>Crafted with care in South India.</div>
         </div>
       </div>

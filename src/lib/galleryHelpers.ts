@@ -29,6 +29,7 @@ export interface ClientGalleryRecord extends GallerySettingsFields {
   pin_code: string | null;
   event_date: string | null;
   cover_photo_id: string | null;
+  cover_focal_point?: string | null;
 }
 
 export interface AdminGallerySummary extends GallerySettingsFields {
@@ -42,6 +43,7 @@ export interface AdminGallerySummary extends GallerySettingsFields {
   pin_code: string | null;
   event_date: string | null;
   cover_photo_id: string | null;
+  cover_focal_point: string;
 }
 
 export interface DriveGalleryPhoto {
@@ -76,6 +78,7 @@ export interface PublicGalleryMeta extends GallerySettingsFields {
   brand: GalleryBrand;
   event_date: string | null;
   cover_photo_id: string | null;
+  cover_focal_point: string;
   og_image_url: string;
   og_image_width?: number;
   og_image_height?: number;
@@ -159,4 +162,29 @@ export function normalizeSortOrder(value: unknown): GallerySortOrder {
     return value;
   }
   return "name_asc";
+}
+
+export const DEFAULT_COVER_FOCAL_POINT = "50% 50%";
+
+export function normalizeFocalPoint(value: unknown): string {
+  if (typeof value !== "string") return DEFAULT_COVER_FOCAL_POINT;
+  const match = value
+    .trim()
+    .match(/^(\d{1,3}(?:\.\d+)?)%\s+(\d{1,3}(?:\.\d+)?)%$/);
+  if (!match) return DEFAULT_COVER_FOCAL_POINT;
+  const x = Math.max(0, Math.min(100, Math.round(Number(match[1]))));
+  const y = Math.max(0, Math.min(100, Math.round(Number(match[2]))));
+  return `${x}% ${y}%`;
+}
+
+export function parseFocalPointCoords(value: unknown): {
+  x: number;
+  y: number;
+} {
+  const normalized = normalizeFocalPoint(value);
+  const match = normalized.match(/^(\d+)%\s+(\d+)%$/);
+  return {
+    x: match ? Number(match[1]) : 50,
+    y: match ? Number(match[2]) : 50,
+  };
 }

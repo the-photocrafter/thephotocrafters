@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import {
   extractDriveFolderId,
+  normalizeFocalPoint,
   normalizeSlug,
   normalizeSortOrder,
   type AdminGallerySelectionSummary,
@@ -31,6 +32,7 @@ import {
  *   pin_code text,
  *   event_date text,
  *   cover_photo_id text,
+ *   cover_focal_point text not null default '50% 50%',
  *   selection_locked boolean not null default false,
  *   max_selection_limit integer not null default 0,
  *   allow_downloads boolean not null default true,
@@ -42,6 +44,7 @@ import {
  * );
  * alter table public.client_galleries
  *   add column if not exists cover_photo_id text,
+ *   add column if not exists cover_focal_point text not null default '50% 50%',
  *   add column if not exists selection_locked boolean not null default false,
  *   add column if not exists max_selection_limit integer not null default 0,
  *   add column if not exists allow_downloads boolean not null default true,
@@ -417,6 +420,7 @@ function buildPublicMeta(
     brand: row.brand === "cocoon" ? "cocoon" : "weddings",
     event_date: row.event_date,
     cover_photo_id: row.cover_photo_id?.trim() || null,
+    cover_focal_point: normalizeFocalPoint(row.cover_focal_point),
     og_image_url: ogImageUrl,
     ...dims,
     ...settings,
@@ -688,6 +692,7 @@ function mapRowToAdminSummary(row: ClientGalleryRecord): AdminGallerySummary {
     pin_code: row.pin_code,
     event_date: row.event_date,
     cover_photo_id: row.cover_photo_id ?? null,
+    cover_focal_point: normalizeFocalPoint(row.cover_focal_point),
     ...extractGallerySettings(row),
   };
 }
@@ -924,15 +929,26 @@ export async function updateAdminGalleryCoverServer(
   password: string,
   id: string,
   coverPhotoId: string | null,
+  coverFocalPoint?: string | null,
 ): Promise<AdminGallerySummary> {
   assertAdminPassword(password);
   if (!id) throw new Error("Gallery ID is required.");
 
   const cleanCoverId = coverPhotoId ? coverPhotoId.trim() : null;
+  const updatePayload: {
+    cover_photo_id: string | null;
+    cover_focal_point?: string;
+  } = {
+    cover_photo_id: cleanCoverId || null,
+  };
+  if (coverFocalPoint !== undefined) {
+    updatePayload.cover_focal_point = normalizeFocalPoint(coverFocalPoint);
+  }
+
   const supabase = getSupabaseAdminClient();
   const { data: updated, error } = await supabase
     .from("client_galleries")
-    .update({ cover_photo_id: cleanCoverId || null })
+    .update(updatePayload)
     .eq("id", id)
     .select("*")
     .single<ClientGalleryRecord>();
