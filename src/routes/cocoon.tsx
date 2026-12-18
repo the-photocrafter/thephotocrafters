@@ -17,16 +17,12 @@ import {
 import { HighlightVideos } from "@/components/HighlightVideos";
 import { CocoonBuilder } from "@/components/CocoonBuilder";
 import {
-  AmbientToneCanvas,
   BrandMarqueeTicker,
-  DesktopSectionDeck,
   KineticHeading,
   MagneticAnchor,
   RackFocus,
   SectionNavDots,
   SlidingPillTabs,
-  useIsFinePointer,
-  usePrefersReducedMotion,
 } from "@/components/MotionPrimitives";
 
 const cocoonSchema = {
@@ -168,53 +164,6 @@ function CocoonHero({
 }: {
   onJumpToCategory: (tab: PackageTabId) => void;
 }) {
-  const heroTextRef = useRef<HTMLDivElement>(null);
-  const heroImgRef = useRef<HTMLImageElement>(null);
-  const reducedMotion = usePrefersReducedMotion();
-  const isFinePointer = useIsFinePointer();
-
-  useEffect(() => {
-    if (reducedMotion || !isFinePointer) return;
-    let rafId = 0;
-
-    const update = () => {
-      rafId = 0;
-      if (window.innerWidth < 1024) {
-        if (heroTextRef.current) {
-          heroTextRef.current.style.opacity = "";
-          heroTextRef.current.style.transform = "";
-        }
-        if (heroImgRef.current) {
-          heroImgRef.current.style.transform = "";
-        }
-        return;
-      }
-      const p = Math.max(0, Math.min(1, window.scrollY / 520));
-      if (heroTextRef.current) {
-        heroTextRef.current.style.opacity = (1 - p * 0.85).toFixed(3);
-        heroTextRef.current.style.transform = `translate3d(0, ${(-28 * p).toFixed(1)}px, 0)`;
-      }
-      if (heroImgRef.current) {
-        const scale = (1 + p * 0.03).toFixed(4);
-        const ty = (14 * p).toFixed(1);
-        heroImgRef.current.style.transform = `translate3d(0, ${ty}px, 0) scale(${scale})`;
-      }
-    };
-
-    const onScroll = () => {
-      if (!rafId) rafId = window.requestAnimationFrame(update);
-    };
-
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, [isFinePointer, reducedMotion]);
-
   return (
     <section
       id="home"
@@ -223,10 +172,9 @@ function CocoonHero({
       {/* Desktop full-bleed hero image (zero vertical seam) */}
       {heroCocoonImage && (
         <img
-          ref={heroImgRef}
           src={heroCocoonImage}
           alt="Newborn baby wrapped in olive knit blanket with white roses and bunny — Cocoon by The Crafters"
-          className="pointer-events-none hidden will-change-transform lg:block lg:absolute lg:inset-0 lg:h-full lg:w-full lg:object-cover lg:object-right"
+          className="pointer-events-none hidden lg:block lg:absolute lg:inset-0 lg:h-full lg:w-full lg:object-cover lg:object-right"
           decoding="async"
         />
       )}
@@ -247,10 +195,7 @@ function CocoonHero({
         </div>
       )}
 
-      <div
-        ref={heroTextRef}
-        className="relative z-10 -mt-6 w-full px-5 pb-10 will-change-[transform,opacity] lg:mt-0 lg:px-12 lg:py-12"
-      >
+      <div className="relative z-10 -mt-6 w-full px-5 pb-10 lg:mt-0 lg:px-12 lg:py-12">
         <div className="max-w-xl lg:max-w-[44%]">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#c5b49b]/60 bg-white px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#3f5246] shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-[#3f5246]" />
@@ -580,13 +525,11 @@ function CocoonPackages({
       </div>
 
       {/* Desktop (md+): Standard Multi-Column Grid */}
-      <DesktopSectionDeck className="mt-10 hidden md:block">
-        <div className={`grid gap-6 ${gridColsClass}`}>
-          {current.packages.map((pkg, idx) =>
-            renderPackageCard(pkg, idx, false),
-          )}
-        </div>
-      </DesktopSectionDeck>
+      <div className={`mt-10 hidden gap-6 md:grid ${gridColsClass}`}>
+        {current.packages.map((pkg, idx) =>
+          renderPackageCard(pkg, idx, false),
+        )}
+      </div>
     </section>
   );
 }
@@ -765,12 +708,11 @@ function CocoonGallery() {
           {columns.map((col, colIdx) => (
             <div key={colIdx} className="flex flex-col gap-3 sm:gap-5">
               {col.map(({ id, img, alt, aspect, originalIndex }) => (
-                <RackFocus key={`${filter}-${id}`} delayMs={(originalIndex % 4) * 55}>
+                <RackFocus key={`${filter}-${id}`}>
                   <button
                     type="button"
-                    data-view-cursor="true"
                     onClick={() => setCurrentIndex(originalIndex)}
-                    className={`group block w-full cursor-pointer overflow-hidden rounded-2xl bg-[#eef2ef] transition-transform duration-300 active:scale-[0.98] sm:rounded-3xl ${
+                    className={`group block w-full cursor-pointer overflow-hidden rounded-2xl bg-[#eef2ef] transition-transform duration-200 active:scale-[0.98] sm:rounded-3xl ${
                       !isExpanded && isMobileCols ? "aspect-square" : aspect
                     }`}
                     aria-label={alt}
@@ -778,7 +720,7 @@ function CocoonGallery() {
                     <img
                       src={img}
                       alt={alt}
-                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                      className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
                       loading="lazy"
                       decoding="async"
                     />
@@ -982,7 +924,7 @@ function CocoonPage() {
 
   return (
     <div
-      className="relative min-h-screen w-full max-w-[100vw] overflow-x-clip text-[#2c3530]"
+      className="relative min-h-screen w-full max-w-[100vw] overflow-x-clip bg-[#faf8f5] text-[#2c3530]"
       style={
         {
           "--olive": "#3f5246",
@@ -991,7 +933,6 @@ function CocoonPage() {
         } as React.CSSProperties
       }
     >
-      <AmbientToneCanvas stops={["#faf8f5", "#f3f5f1", "#eef2ef"]} />
       <Header variant="cocoon" />
       <SectionNavDots sections={COCOON_SECTIONS} />
       <main>

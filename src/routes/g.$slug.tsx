@@ -40,10 +40,7 @@ import {
   CountUpNumber,
   MagneticAnchor,
   MagneticButton,
-  RackFocus,
   SlidingPillTabs,
-  useIsFinePointer,
-  usePrefersReducedMotion,
   type SlidingTabItem,
 } from "@/components/MotionPrimitives";
 
@@ -194,8 +191,8 @@ function DriveImage({
       }}
       className={`${className ?? ""} ${
         fadeOnLoad
-          ? `transition-[opacity,filter,transform] duration-500 ease-out ${
-              isLoaded ? "opacity-100 blur-0" : "opacity-0 blur-[6px]"
+          ? `transition-opacity duration-300 ease-out ${
+              isLoaded ? "opacity-100" : "opacity-0"
             }`
           : ""
       } ${
@@ -360,38 +357,6 @@ function ClientGalleryPage() {
   const activeMobileCardMenuRef = useRef<HTMLDivElement | null>(null);
   const lightboxDownloadMenuRef = useRef<HTMLDivElement | null>(null);
   const lightboxShareMenuRef = useRef<HTMLDivElement | null>(null);
-  const heroTextOverlayRef = useRef<HTMLDivElement | null>(null);
-  const reducedMotion = usePrefersReducedMotion();
-  const isFinePointer = useIsFinePointer();
-
-  useEffect(() => {
-    if (reducedMotion || !isFinePointer) return;
-    let rafId = 0;
-    const update = () => {
-      rafId = 0;
-      const el = heroTextOverlayRef.current;
-      if (!el) return;
-      if (window.innerWidth < 1024) {
-        el.style.opacity = "";
-        el.style.transform = "";
-        return;
-      }
-      const p = Math.max(0, Math.min(1, window.scrollY / 420));
-      el.style.opacity = (1 - p * 0.75).toFixed(3);
-      el.style.transform = `translate3d(0, ${(-22 * p).toFixed(1)}px, 0)`;
-    };
-    const onScroll = () => {
-      if (!rafId) rafId = window.requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, [isFinePointer, reducedMotion]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -1243,8 +1208,7 @@ function ClientGalleryPage() {
 
         {/* Hero Typography */}
         <div
-          ref={heroTextOverlayRef}
-          className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-6 pt-28 text-white will-change-[transform,opacity] md:px-10 md:pb-12"
+          className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-6 pt-28 text-white md:px-10 md:pb-12"
         >
           <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/85 sm:gap-2 sm:text-[11px]">
             <span className="rounded-full border border-white/30 bg-white/10 px-2.5 py-0.5 backdrop-blur-sm sm:px-3 sm:py-1">
@@ -1423,24 +1387,21 @@ function ClientGalleryPage() {
                   }`}
                   style={aspectStyle}
                 >
-                  <RackFocus delayMs={(idx % 4) * 45} className="h-full w-full">
-                    <button
-                      type="button"
-                      data-view-cursor="true"
-                      onClick={() => setLightboxIndex(idx)}
-                      aria-label={`Open ${photo.name}`}
-                      className="relative block h-full w-full cursor-zoom-in overflow-hidden rounded-2xl text-left animate-olive-shimmer"
-                    >
-                      <DriveImage
-                        src={photo.gridUrl}
-                        fallbackSrc={photo.fallbackGridUrl}
-                        alt={`${meta.client_name} — ${photo.name}`}
-                        disableSaveGestures={!meta.allow_downloads}
-                        fadeOnLoad
-                        className="block h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                      />
-                    </button>
-                  </RackFocus>
+                  <button
+                    type="button"
+                    onClick={() => setLightboxIndex(idx)}
+                    aria-label={`Open ${photo.name}`}
+                    className="relative block h-full w-full cursor-zoom-in overflow-hidden rounded-2xl text-left"
+                  >
+                    <DriveImage
+                      src={photo.gridUrl}
+                      fallbackSrc={photo.fallbackGridUrl}
+                      alt={`${meta.client_name} — ${photo.name}`}
+                      disableSaveGestures={!meta.allow_downloads}
+                      fadeOnLoad
+                      className="block h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                    />
+                  </button>
 
                   {/* Optional Subtle CSS Logo Watermark Overlay */}
                   {meta.watermark_overlay && (

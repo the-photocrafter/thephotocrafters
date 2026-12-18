@@ -12,7 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { GlobalMotionChrome, ViewCursor } from "../components/MotionPrimitives";
+import { GlobalMotionChrome } from "../components/MotionPrimitives";
 
 function NotFoundComponent() {
   return (
@@ -131,10 +131,12 @@ function RootComponent() {
     select: (state) => state.location.pathname,
   });
 
+  const showBackToTop =
+    !pathname.startsWith("/g/") && !pathname.startsWith("/admin");
+
   return (
     <QueryClientProvider client={queryClient}>
-      <GlobalMotionChrome />
-      <ViewCursor />
+      <GlobalMotionChrome showBackToTop={showBackToTop} />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <div key={pathname} className="animate-route-fade">
         <Outlet />
