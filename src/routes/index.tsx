@@ -469,11 +469,292 @@ export function Hero() {
 }
 
 /* ---------- Packages ---------- */
+const CORE_KEYS = ["photo", "video", "candidPhoto", "candidVideo"] as const;
+const PRE_KEYS = ["photo", "video", "candidPhoto", "candidVideo"] as const;
+const DELIV_KEYS = ["album", "highlights", "reels", "usb"] as const;
+const ADDON_KEYS = ["preVideo"] as const;
+const CORE_EVENTS = ["Wedding", "Engagement"] as const;
+const DRONE_SUPPORTED_EVENTS = [
+  "Wedding",
+  "Engagement",
+  "Pre-Wedding",
+  "Post-Wedding",
+] as const;
+
+function calcSideMult(side: Side, c: Counter): number {
+  if (side === "single") return c.count > 0 ? 1 : 0;
+  const active = (c.brideOn ? 1 : 0) + (c.groomOn ? 1 : 0);
+  return c.count > 0 ? active : 0;
+}
+
+function hasCore8ServicesSelected(
+  selectedEvents: readonly string[],
+  eventState: Record<string, Record<string, Counter>>,
+): boolean {
+  for (const evt of selectedEvents) {
+    if (!CORE_EVENTS.includes(evt as any)) continue;
+    const services = eventState[evt] || {};
+    for (const k of CORE_KEYS) {
+      if ((services[k]?.count || 0) > 0) return true;
+    }
+  }
+  return false;
+}
+
+function hasEventVideographySelected(
+  side: Side,
+  evt: string,
+  eventState: Record<string, Record<string, Counter>>,
+): boolean {
+  const services = eventState[evt];
+  if (!services) return false;
+  if (CORE_EVENTS.includes(evt as any)) {
+    return (
+      calcSideMult(side, services.video) > 0 ||
+      calcSideMult(side, services.candidVideo) > 0
+    );
+  }
+  return (
+    (services.video?.count || 0) > 0 ||
+    (services.candidVideo?.count || 0) > 0
+  );
+}
+
+function getCalcDisplayQuantity(
+  side: Side,
+  group: "core" | "pre" | "deliv" | "addon",
+  key: string,
+  count: number,
+  counter?: Counter,
+): number {
+  if (count <= 0) return 0;
+  if (side !== "both") return count;
+
+  if (group === "core") {
+    if (counter) {
+      const active = (counter.brideOn ? 1 : 0) + (counter.groomOn ? 1 : 0);
+      return count * active;
+    }
+    return count * 2;
+  }
+
+  if (group === "pre") {
+    return count * 2;
+  }
+
+  if (group === "deliv") {
+    if (key === "album" || key === "usb") {
+      return count * 2;
+    }
+    return count;
+  }
+
+  return count;
+}
+
+function getCalcServiceCost(
+  side: Side,
+  group: "core" | "pre",
+  key: "photo" | "video" | "candidPhoto" | "candidVideo",
+  c: Counter,
+): number {
+  if (c.count <= 0) return 0;
+
+  if (side === "single") {
+    const rate = group === "core" ? PRICES.core8[key] : PRICES.pre4[key];
+    return c.count * rate;
+  }
+
+  if (group === "core") {
+    if (key === "photo") {
+      const active = (c.brideOn ? 1 : 0) + (c.groomOn ? 1 : 0);
+      if (active === 2) {
+        return c.count * (PRICES.core8.photo + PRICES.core8.candidPhoto);
+      }
+      if (active === 1) {
+        return c.count * PRICES.core8.photo;
+      }
+      return 0;
+    }
+    if (key === "video") {
+      const active = (c.brideOn ? 1 : 0) + (c.groomOn ? 1 : 0);
+      if (active === 2) {
+        return c.count * (PRICES.core8.video + PRICES.core8.candidVideo);
+      }
+      if (active === 1) {
+        return c.count * PRICES.core8.video;
+      }
+      return 0;
+    }
+    const rate = PRICES.core8[key];
+    const active = (c.brideOn ? 1 : 0) + (c.groomOn ? 1 : 0);
+    return c.count * rate * active;
+  }
+
+  if (key === "photo") {
+    return c.count * (PRICES.pre4.photo + PRICES.pre4.candidPhoto);
+  }
+  if (key === "video") {
+    return c.count * (PRICES.pre4.video + PRICES.pre4.candidVideo);
+  }
+  const rate = PRICES.pre4[key];
+  return c.count * rate * 2;
+}
+
+function computeWeddingQuoteTotal(params: {
+  side: Side;
+  selectedEvents: readonly string[];
+  eventState: Record<string, Record<string, Counter>>;
+  delivState: Record<(typeof DELIV_KEYS)[number], Counter>;
+  eventVideos: Record<string, number>;
+  eventDrones: Record<string, number>;
+  addonState?: Record<(typeof ADDON_KEYS)[number], Counter>;
+  visibleAddonKeys?: readonly (typeof ADDON_KEYS)[number][];
+}): { total: number; hasService: boolean } {
+  const {
+    side,
+    selectedEvents,
+    eventState,
+    delivState,
+    eventVideos,
+    eventDrones,
+    addonState,
+    visibleAddonKeys = [],
+  } = params;
+
+  let baseSum = 0;
+  let hasAnyService = false;
+  const hasCore8 = hasCore8ServicesSelected(selectedEvents, eventState);
+
+  selectedEvents.forEach((evt) => {
+    const isCore = CORE_EVENTS.includes(evt as any);
+    const services = eventState[evt] || {};
+
+    CORE_KEYS.forEach((k) => {
+      const c = services[k];
+      if (c && c.count > 0) {
+        if (isCore) {
+          const cost = getCalcServiceCost(side, "core", k, c);
+          const mult = calcSideMult(side, c);
+          if (mult > 0) {
+            hasAnyService = true;
+            baseSum += cost;
+          }
+        } else {
+          hasAnyService = true;
+          baseSum += getCalcServiceCost(side, "pre", k, c);
+        }
+      }
+    });
+  });
+
+  selectedEvents.forEach((evt) => {
+    if (!DRONE_SUPPORTED_EVENTS.includes(evt as any)) return;
+    const droneCount = eventDrones[evt] || 0;
+    if (droneCount > 0 && hasEventVideographySelected(side, evt, eventState)) {
+      hasAnyService = true;
+      baseSum += PRICES.drone * droneCount;
+    }
+  });
+
+  DELIV_KEYS.forEach((k) => {
+    const c = delivState[k];
+    if (c && c.count > 0) {
+      hasAnyService = true;
+      const displayCount = getCalcDisplayQuantity(side, "deliv", k, c.count);
+      baseSum += PRICES.deliv[k] * displayCount;
+    }
+  });
+
+  selectedEvents.forEach((evt) => {
+    const videoCount = eventVideos[evt] || 0;
+    if (videoCount > 0) {
+      hasAnyService = true;
+      baseSum += 2500 * videoCount;
+    }
+  });
+
+  if (addonState) {
+    visibleAddonKeys.forEach((k) => {
+      const c = addonState[k];
+      if (c && c.count > 0) {
+        hasAnyService = true;
+        const displayCount = getCalcDisplayQuantity(side, "addon", k, c.count);
+        baseSum += PRICES.addon[k] * displayCount;
+      }
+    });
+  }
+
+  let t = baseSum;
+  if (hasAnyService) {
+    if (hasCore8) {
+      t += PRICES.travel;
+      t += side === "both" ? PRICES.profitPerSide * 2 : PRICES.profitPerSide;
+      t += 5000;
+    } else {
+      t += 3000;
+      t += 5000;
+    }
+    t += side === "both" ? 1200 : 600;
+  }
+
+  return { total: t, hasService: hasAnyService };
+}
+
+function buildStandardPackagePrice(options: {
+  side: Side;
+  withHelicam: boolean;
+}): { price: string; split?: string } {
+  const { side, withHelicam } = options;
+  const makeEvent = (counts: Partial<Record<(typeof CORE_KEYS)[number], number>>) =>
+    Object.fromEntries(
+      CORE_KEYS.map((k) => [k, { count: counts[k] ?? 0, brideOn: true, groomOn: true }]),
+    );
+  const reelsCount = side === "both" ? 3 : 2;
+  const dronesPerCoreEvent = withHelicam ? (side === "both" ? 2 : 1) : 0;
+
+  const { total } = computeWeddingQuoteTotal({
+    side,
+    selectedEvents: ["Wedding", "Engagement", "Wedding Eve"],
+    eventState: {
+      Wedding: makeEvent({ photo: 1, video: 1 }),
+      Engagement: makeEvent({ photo: 1, video: 1 }),
+      "Wedding Eve": makeEvent({ photo: 1 }),
+    },
+    delivState: {
+      album: { count: 1, brideOn: true, groomOn: true },
+      highlights: { count: 1, brideOn: true, groomOn: true },
+      reels: { count: reelsCount, brideOn: true, groomOn: true },
+      usb: { count: 1, brideOn: true, groomOn: true },
+    },
+    eventVideos:
+      side === "both" ? { Wedding: 1, Engagement: 1 } : {},
+    eventDrones: {
+      Wedding: dronesPerCoreEvent,
+      Engagement: dronesPerCoreEvent,
+    },
+  });
+
+  const formatted = `₹${total.toLocaleString("en-IN")}`;
+  if (side === "both") {
+    return {
+      price: formatted,
+      split: `Split: ₹${Math.round(total / 2).toLocaleString("en-IN")} each side`,
+    };
+  }
+  return { price: formatted };
+}
+
+const BOTH_PREMIUM_TOTAL = buildStandardPackagePrice({ side: "both", withHelicam: true });
+const BOTH_STANDARD_TOTAL = buildStandardPackagePrice({ side: "both", withHelicam: false });
+const SINGLE_PREMIUM_TOTAL = buildStandardPackagePrice({ side: "single", withHelicam: true });
+const SINGLE_STANDARD_TOTAL = buildStandardPackagePrice({ side: "single", withHelicam: false });
+
 const PACKAGES = [
   {
     name: "Both Sides — Premium",
-    price: "₹1,83,200",
-    split: "Split: ₹91,600 each side",
+    price: BOTH_PREMIUM_TOTAL.price,
+    split: BOTH_PREMIUM_TOTAL.split,
     featured: true,
     coverage: [
       "Engagement — Photo, Video, Candid Photo, Candid Video, Helicam / Drone (1 per side)",
@@ -492,8 +773,8 @@ const PACKAGES = [
   },
   {
     name: "Both Sides — Standard",
-    price: "₹1,55,200",
-    split: "Split: ₹77,600 each side",
+    price: BOTH_STANDARD_TOTAL.price,
+    split: BOTH_STANDARD_TOTAL.split,
     coverage: [
       "Engagement — Photo, Video, Candid Photo, Candid Video",
       "Wedding Eve — 2 Photos (1 per side)",
@@ -511,7 +792,7 @@ const PACKAGES = [
   },
   {
     name: "Single Side — Premium",
-    price: "₹96,100",
+    price: SINGLE_PREMIUM_TOTAL.price,
     coverage: [
       "Engagement — Photo, Video, Helicam / Drone",
       "Wedding Eve — 1 Photo",
@@ -528,7 +809,7 @@ const PACKAGES = [
   },
   {
     name: "Single Side — Standard",
-    price: "₹82,100",
+    price: SINGLE_STANDARD_TOTAL.price,
     coverage: [
       "Engagement — Photo, Video",
       "Wedding Eve — 1 Photo",
@@ -745,11 +1026,6 @@ function Block({ label, items, inverted }: { label: string; items: string[]; inv
 }
 
 /* ---------- Builder ---------- */
-const CORE_KEYS = ["photo", "video", "candidPhoto", "candidVideo"] as const;
-const PRE_KEYS = ["photo", "video", "candidPhoto", "candidVideo"] as const;
-const DELIV_KEYS = ["album", "highlights", "reels", "usb"] as const;
-const ADDON_KEYS = ["preVideo"] as const;
-
 const CORE_LABELS: Record<(typeof CORE_KEYS)[number], string> = {
   photo: "Photography (8hr)",
   video: "Videography (8hr)",
@@ -779,13 +1055,6 @@ const ALL_EVENTS = [
   "Haldi",
   "Wedding Eve",
   "Mehendi",
-  "Pre-Wedding",
-  "Post-Wedding",
-] as const;
-const CORE_EVENTS = ["Wedding", "Engagement"] as const;
-const DRONE_SUPPORTED_EVENTS = [
-  "Wedding",
-  "Engagement",
   "Pre-Wedding",
   "Post-Wedding",
 ] as const;
@@ -834,27 +1103,10 @@ export function Builder() {
   const [isDelivOpen, setIsDelivOpen] = useState(false);
   const [isAddonOpen, setIsAddonOpen] = useState(false);
 
-  const sideMult = (c: Counter) => {
-    if (side === "single") return c.count > 0 ? 1 : 0;
-    // both — brideOn/groomOn govern per-side inclusion
-    const active = (c.brideOn ? 1 : 0) + (c.groomOn ? 1 : 0);
-    return c.count > 0 ? active : 0;
-  };
+  const sideMult = (c: Counter) => calcSideMult(side, c);
 
-  const hasEventVideography = (evt: string): boolean => {
-    const services = eventState[evt];
-    if (!services) return false;
-    const isCore = CORE_EVENTS.includes(evt as any);
-    if (isCore) {
-      return (
-        sideMult(services.video) > 0 || sideMult(services.candidVideo) > 0
-      );
-    }
-    return (
-      (services.video?.count || 0) > 0 ||
-      (services.candidVideo?.count || 0) > 0
-    );
-  };
+  const hasEventVideography = (evt: string): boolean =>
+    hasEventVideographySelected(side, evt, eventState);
 
   const toggleEvent = (evt: string) => {
     setSelectedEvents((prev) =>
@@ -888,102 +1140,17 @@ export function Builder() {
     return isCore ? CORE_LABELS : PRE_LABELS;
   };
 
-  const hasCore8Services = useMemo(() => {
-    let count = 0;
-    selectedEvents.forEach((evt) => {
-      const isCore = CORE_EVENTS.includes(evt as any);
-      if (isCore) {
-        const services = eventState[evt] || {};
-        (Object.keys(services) as (typeof CORE_KEYS)[number][]).forEach((k) => {
-          count += services[k]?.count || 0;
-        });
-      }
-    });
-    return count > 0;
-  }, [eventState, selectedEvents]);
+  const hasCore8Services = useMemo(
+    () => hasCore8ServicesSelected(selectedEvents, eventState),
+    [eventState, selectedEvents],
+  );
 
   const getDisplayQuantity = (
     group: "core" | "pre" | "deliv" | "addon",
     key: string,
     count: number,
-    counter?: Counter
-  ): number => {
-    if (count <= 0) return 0;
-    if (side !== "both") return count;
-
-    if (group === "core") {
-      if (counter) {
-        const active = (counter.brideOn ? 1 : 0) + (counter.groomOn ? 1 : 0);
-        return count * active;
-      }
-      return count * 2;
-    }
-
-    if (group === "pre") {
-      return count * 2;
-    }
-
-    if (group === "deliv") {
-      if (key === "album" || key === "usb") {
-        return count * 2;
-      }
-      return count;
-    }
-
-    if (group === "addon") {
-      return count;
-    }
-
-    return count;
-  };
-
-  const getServiceCost = (
-    group: "core" | "pre",
-    key: "photo" | "video" | "candidPhoto" | "candidVideo",
-    c: Counter
-  ): number => {
-    if (c.count <= 0) return 0;
-
-    if (side === "single") {
-      const rate = group === "core" ? PRICES.core8[key] : PRICES.pre4[key];
-      return c.count * rate;
-    }
-
-    // Both Sides is active
-    if (group === "core") {
-      if (key === "photo") {
-        const active = (c.brideOn ? 1 : 0) + (c.groomOn ? 1 : 0);
-        if (active === 2) {
-          return c.count * (PRICES.core8.photo + PRICES.core8.candidPhoto); // 8000 + 9000 = 17000
-        } else if (active === 1) {
-          return c.count * PRICES.core8.photo; // 8000
-        }
-        return 0;
-      }
-      if (key === "video") {
-        const active = (c.brideOn ? 1 : 0) + (c.groomOn ? 1 : 0);
-        if (active === 2) {
-          return c.count * (PRICES.core8.video + PRICES.core8.candidVideo); // 8000 + 9000 = 17000
-        } else if (active === 1) {
-          return c.count * PRICES.core8.video; // 8000
-        }
-        return 0;
-      }
-      const rate = PRICES.core8[key];
-      const active = (c.brideOn ? 1 : 0) + (c.groomOn ? 1 : 0);
-      return c.count * rate * active;
-    }
-
-    // Pre-events group
-    if (key === "photo") {
-      return c.count * (PRICES.pre4.photo + PRICES.pre4.candidPhoto); // 5000 + 5000 = 10000
-    }
-    if (key === "video") {
-      return c.count * (PRICES.pre4.video + PRICES.pre4.candidVideo); // 6000 + 6000 = 12000
-    }
-    const rate = PRICES.pre4[key];
-    return c.count * rate * 2;
-  };
+    counter?: Counter,
+  ): number => getCalcDisplayQuantity(side, group, key, count, counter);
 
   const hasSelectedServices = useMemo(() => {
     let coreCrewCount = 0;
@@ -1068,93 +1235,29 @@ export function Builder() {
     }
   }, [hasCore8Services]);
 
-  const { total, hasService } = useMemo(() => {
-    let baseSum = 0;
-    let hasAnyService = false;
-    let coreCount = 0;
-    let preCount = 0;
-
-    selectedEvents.forEach((evt) => {
-      const isCore = CORE_EVENTS.includes(evt as any);
-      const services = eventState[evt] || {};
-
-      (Object.keys(services) as (typeof CORE_KEYS)[number][]).forEach((k) => {
-        const c = services[k];
-        if (c && c.count > 0) {
-          if (isCore) {
-            const cost = getServiceCost("core", k, c);
-            const mult = sideMult(c);
-            if (mult > 0) {
-              hasAnyService = true;
-              coreCount += mult;
-              baseSum += cost;
-            }
-          } else {
-            hasAnyService = true;
-            const cost = getServiceCost("pre", k, c);
-            preCount += (side === "both" ? 2 : 1);
-            baseSum += cost;
-          }
-        }
-      });
-    });
-
-    // Helicam / Drone Videography (7000 per drone on Wedding, Engagement, Pre-Wedding, Post-Wedding)
-    selectedEvents.forEach((evt) => {
-      if (!DRONE_SUPPORTED_EVENTS.includes(evt as any)) return;
-      const droneCount = eventDrones[evt] || 0;
-      if (droneCount > 0 && hasEventVideography(evt)) {
-        hasAnyService = true;
-        baseSum += PRICES.drone * droneCount;
-      }
-    });
-
-    // Deliverables (Physical: 2x if Both Sides; Shared: 1x)
-    (Object.keys(deliv.state) as (typeof DELIV_KEYS)[number][]).forEach((k) => {
-      const c = deliv.state[k];
-      if (c.count > 0) {
-        hasAnyService = true;
-        const displayCount = getDisplayQuantity("deliv", k, c.count);
-        baseSum += PRICES.deliv[k] * displayCount;
-      }
-    });
-
-    // Dynamic Event Videos (Shared: 1x, rate: 2500)
-    selectedEvents.forEach((evt) => {
-      const videoCount = eventVideos[evt] || 0;
-      if (videoCount > 0) {
-        hasAnyService = true;
-        baseSum += 2500 * videoCount;
-      }
-    });
-
-    // Addons (Shared: 1x)
-    visibleAddonKeys.forEach((k) => {
-      const c = addon.state[k];
-      if (c && c.count > 0) {
-        hasAnyService = true;
-        const displayCount = getDisplayQuantity("addon", k, c.count);
-        baseSum += PRICES.addon[k] * displayCount;
-      }
-    });
-
-    let t = baseSum;
-    if (hasAnyService) {
-      if (hasCore8Services) {
-        t += PRICES.travel; // Travel: flat 6000
-        t += side === "both" ? PRICES.profitPerSide * 2 : PRICES.profitPerSide; // Profit: 10000 / 20000
-        t += 5000; // Secret base cost for Pre/Post Photography (excluding profit/travel to prevent double charging)
-      } else {
-        // Standalone Pre/Post Shoot margin
-        t += 3000; // Standalone travel margin
-        t += 5000; // Standalone profit margin
-      }
-      t += side === "both" ? 1200 : 600; // Frames hidden cost: 1200 / 600
-    }
-
-    return { total: t, hasService: hasAnyService };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventState, deliv.state, addon.state, side, selectedEvents, eventVideos, eventDrones, hasCore8Services, visibleAddonKeys]);
+  const { total, hasService } = useMemo(
+    () =>
+      computeWeddingQuoteTotal({
+        side,
+        selectedEvents,
+        eventState,
+        delivState: deliv.state,
+        eventVideos,
+        eventDrones,
+        addonState: addon.state,
+        visibleAddonKeys,
+      }),
+    [
+      eventState,
+      deliv.state,
+      addon.state,
+      side,
+      selectedEvents,
+      eventVideos,
+      eventDrones,
+      visibleAddonKeys,
+    ],
+  );
 
   // Group active services per event for rendering & WhatsApp
   const activeEventsData = selectedEvents.map((evt) => {
