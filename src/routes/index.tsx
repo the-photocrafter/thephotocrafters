@@ -472,13 +472,13 @@ export function Hero() {
 const PACKAGES = [
   {
     name: "Both Sides — Premium",
-    price: "₹1,70,000",
-    split: "Split: ₹85,000 each side",
+    price: "₹1,83,200",
+    split: "Split: ₹91,600 each side",
     featured: true,
     coverage: [
-      "Engagement — Photo, Video, Candid Photo, Candid Video, Helicam",
-      "Wedding Eve — 1 Photo",
-      "Wedding Day — Photo, Video, Candid Photo, Candid Video, Helicam",
+      "Engagement — Photo, Video, Candid Photo, Candid Video, Helicam / Drone (1 per side)",
+      "Wedding Eve — 2 Photos (1 per side)",
+      "Wedding Day — Photo, Video, Candid Photo, Candid Video, Helicam / Drone (1 per side)",
     ],
     deliverables: [
       "2× 80-page Premium Albums",
@@ -492,11 +492,11 @@ const PACKAGES = [
   },
   {
     name: "Both Sides — Standard",
-    price: "₹1,54,000",
-    split: "Split: ₹77,000 each side",
+    price: "₹1,55,200",
+    split: "Split: ₹77,600 each side",
     coverage: [
       "Engagement — Photo, Video, Candid Photo, Candid Video",
-      "Wedding Eve — 1 Photo",
+      "Wedding Eve — 2 Photos (1 per side)",
       "Wedding Day — Photo, Video, Candid Photo, Candid Video",
     ],
     deliverables: [
@@ -511,11 +511,11 @@ const PACKAGES = [
   },
   {
     name: "Single Side — Premium",
-    price: "₹94,000",
+    price: "₹96,100",
     coverage: [
-      "Engagement — Photo, Video, Helicam",
+      "Engagement — Photo, Video, Helicam / Drone",
       "Wedding Eve — 1 Photo",
-      "Wedding Day — Photo, Video, Helicam",
+      "Wedding Day — Photo, Video, Helicam / Drone",
     ],
     deliverables: [
       "1× 80-page Premium Album",
@@ -528,7 +528,7 @@ const PACKAGES = [
   },
   {
     name: "Single Side — Standard",
-    price: "₹82,000",
+    price: "₹82,100",
     coverage: [
       "Engagement — Photo, Video",
       "Wedding Eve — 1 Photo",
