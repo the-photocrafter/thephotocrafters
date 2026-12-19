@@ -1517,40 +1517,6 @@ function ClientGalleryPage() {
         id="gallery-grid"
         className="mx-auto max-w-7xl px-3 py-8 sm:px-8 sm:py-12"
       >
-        {showSelectionUi && meta.selection_locked && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/80 px-4 py-3 text-xs text-[#2c3530]">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
-                <Lock className="h-3 w-3" />
-                Selection Locked
-              </span>
-              <span className="text-[#2c3530]/80">
-                Read-only view · {favoritePhotos.length} selected photo
-                {favoritePhotos.length === 1 ? "" : "s"} submitted. Contact our
-                studio if you need any changes.
-              </span>
-            </div>
-            {favoritePhotos.length > 0 &&
-              (isBothMode
-                ? activeCollection !== "favorites"
-                : activeCategoryId !== "favorites") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isBothMode) {
-                      setActiveCollection("favorites");
-                    } else {
-                      setActiveCategoryId("favorites");
-                    }
-                  }}
-                  className="cursor-pointer rounded-full bg-[#3f5246] px-3.5 py-1.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
-                >
-                  View Selected Photos ({favoritePhotos.length}) →
-                </button>
-              )}
-          </div>
-        )}
-
         {visiblePhotos.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-[#3f5246]/25 bg-white px-6 py-20 text-center">
             <ImageIcon className="mx-auto h-10 w-10 text-[#5f7367]/60" />
