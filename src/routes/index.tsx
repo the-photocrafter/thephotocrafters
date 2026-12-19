@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Lock } from "lucide-react";
 import {
-  BrandMarqueeTicker,
   CountUpNumber,
   KineticHeading,
   MagneticAnchor,
@@ -430,14 +429,6 @@ export function Hero() {
               className="rounded-2xl border border-[color:var(--olive)]/25 bg-white px-7 py-4 text-sm font-semibold text-[color:var(--olive)] transition-all duration-150 hover:bg-[color:var(--olive-tint)] active:scale-[0.97]"
             >
               View Standard Packages
-            </Link>
-          </div>
-          <div className="mt-6">
-            <Link
-              to="/cocoon"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#3f5246] underline decoration-[#c5b49b] decoration-2 underline-offset-4 transition-colors hover:text-[#2c3530]"
-            >
-              Looking for Maternity, Newborn, Baptism, Communion or Birthday shoots? Explore Cocoon by The Crafters →
             </Link>
           </div>
         </div>
@@ -2526,7 +2517,6 @@ function Landing() {
       <main>
         <Hero />
         <CocoonSwitcherBanner />
-        <BrandMarqueeTicker variant="weddings" />
         <Packages />
         <Builder />
         <Gallery />
