@@ -32,5 +32,11 @@
       "destination": "https://www.photocrafters.in/:path*",
       "statusCode": 301
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/sync-reviews",
+      "schedule": "0 3 * * 1"
+    }
   ]
 }

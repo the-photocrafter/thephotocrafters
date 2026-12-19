@@ -8,6 +8,7 @@ import {
   RackFocus,
   SectionNavDots,
 } from "@/components/MotionPrimitives";
+import { getCachedGoogleReviews } from "@/lib/reviewsServerFns";
 import logoAsset from "@/assets/logo.png";
 import cocoonLogoAsset from "@/assets/cocoon/cocoon-logo.png";
 import { cocoonByCategory } from "@/data/cocoonAssets";
@@ -150,6 +151,7 @@ export const Route = createFileRoute("/")({
 const PRICES = {
   travel: 6000,
   profitPerSide: 10000,
+  drone: 7000,
   core8: { photo: 8000, video: 8000, candidPhoto: 9000, candidVideo: 9000 },
   pre4: { photo: 5000, video: 6000, candidPhoto: 5000, candidVideo: 6000 },
   deliv: { album: 14000, highlights: 6000, reels: 1000, usb: 1500 },
@@ -770,8 +772,23 @@ const ADDON_LABELS: Record<(typeof ADDON_KEYS)[number], string> = {
   preVideo: "Pre/Post Video Shoot",
 };
 
-const ALL_EVENTS = ["Wedding", "Engagement", "Haldi", "Wedding Eve", "Mehendi", "Pre-Wedding", "Post-Wedding"] as const;
+const ALL_EVENTS = [
+  "Wedding",
+  "Engagement",
+  "Reception (4 hrs)",
+  "Haldi",
+  "Wedding Eve",
+  "Mehendi",
+  "Pre-Wedding",
+  "Post-Wedding",
+] as const;
 const CORE_EVENTS = ["Wedding", "Engagement"] as const;
+const DRONE_SUPPORTED_EVENTS = [
+  "Wedding",
+  "Engagement",
+  "Pre-Wedding",
+  "Post-Wedding",
+] as const;
 
 export function Builder() {
   const [side, setSide] = useState<Side>("both");
@@ -782,6 +799,7 @@ export function Builder() {
     return {
       Wedding: initEvent(),
       Engagement: initEvent(),
+      "Reception (4 hrs)": initEvent(),
       "Wedding Eve": initEvent(),
       Haldi: initEvent(),
       Mehendi: initEvent(),
@@ -793,9 +811,17 @@ export function Builder() {
   const [eventVideos, setEventVideos] = useState<Record<string, number>>(() => ({
     Wedding: 0,
     Engagement: 0,
+    "Reception (4 hrs)": 0,
     "Wedding Eve": 0,
     Haldi: 0,
     Mehendi: 0,
+    "Pre-Wedding": 0,
+    "Post-Wedding": 0,
+  }));
+
+  const [eventDrones, setEventDrones] = useState<Record<string, number>>(() => ({
+    Wedding: 0,
+    Engagement: 0,
     "Pre-Wedding": 0,
     "Post-Wedding": 0,
   }));
@@ -813,6 +839,21 @@ export function Builder() {
     // both — brideOn/groomOn govern per-side inclusion
     const active = (c.brideOn ? 1 : 0) + (c.groomOn ? 1 : 0);
     return c.count > 0 ? active : 0;
+  };
+
+  const hasEventVideography = (evt: string): boolean => {
+    const services = eventState[evt];
+    if (!services) return false;
+    const isCore = CORE_EVENTS.includes(evt as any);
+    if (isCore) {
+      return (
+        sideMult(services.video) > 0 || sideMult(services.candidVideo) > 0
+      );
+    }
+    return (
+      (services.video?.count || 0) > 0 ||
+      (services.candidVideo?.count || 0) > 0
+    );
   };
 
   const toggleEvent = (evt: string) => {
@@ -984,8 +1025,28 @@ export function Builder() {
   }, [eventState, side]);
 
   useEffect(() => {
+    setEventDrones((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      DRONE_SUPPORTED_EVENTS.forEach((evt) => {
+        const hasVideo = hasEventVideography(evt);
+        const curr = next[evt] || 0;
+        if (!hasVideo && curr > 0) {
+          next[evt] = 0;
+          changed = true;
+        } else if (side === "single" && curr > 1) {
+          next[evt] = 1;
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventState, side]);
+
+  useEffect(() => {
     setIsQuoteCalculated(false);
-  }, [eventState, deliv.state, addon.state, side, selectedEvents, eventVideos]);
+  }, [eventState, deliv.state, addon.state, side, selectedEvents, eventVideos, eventDrones]);
 
   useEffect(() => {
     if (hasCore8Services) {
@@ -1038,6 +1099,16 @@ export function Builder() {
       });
     });
 
+    // Helicam / Drone Videography (7000 per drone on Wedding, Engagement, Pre-Wedding, Post-Wedding)
+    selectedEvents.forEach((evt) => {
+      if (!DRONE_SUPPORTED_EVENTS.includes(evt as any)) return;
+      const droneCount = eventDrones[evt] || 0;
+      if (droneCount > 0 && hasEventVideography(evt)) {
+        hasAnyService = true;
+        baseSum += PRICES.drone * droneCount;
+      }
+    });
+
     // Deliverables (Physical: 2x if Both Sides; Shared: 1x)
     (Object.keys(deliv.state) as (typeof DELIV_KEYS)[number][]).forEach((k) => {
       const c = deliv.state[k];
@@ -1083,7 +1154,7 @@ export function Builder() {
 
     return { total: t, hasService: hasAnyService };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventState, deliv.state, addon.state, side, selectedEvents, eventVideos, hasCore8Services, visibleAddonKeys]);
+  }, [eventState, deliv.state, addon.state, side, selectedEvents, eventVideos, eventDrones, hasCore8Services, visibleAddonKeys]);
 
   // Group active services per event for rendering & WhatsApp
   const activeEventsData = selectedEvents.map((evt) => {
@@ -1125,6 +1196,23 @@ export function Builder() {
         items.push({ label, count: displayCount });
       }
     });
+
+    if (DRONE_SUPPORTED_EVENTS.includes(evt as any)) {
+      const droneCount = eventDrones[evt] || 0;
+      if (droneCount > 0 && hasEventVideography(evt)) {
+        const sideText =
+          side === "both"
+            ? droneCount === 2
+              ? " (1 drone per side)"
+              : " (1 shared drone for both sides)"
+            : "";
+        items.push({
+          label: "Helicam / Drone Videography",
+          count: droneCount,
+          sideText,
+        });
+      }
+    }
 
     return { name: evt, items };
   }).filter(evtData => evtData.items.length > 0);
@@ -1285,8 +1373,12 @@ Estimated Total: ${formattedTotal}`;
             {/* Dynamic Event blocks */}
             {selectedEvents.map((evt, idx) => {
               const isCore = CORE_EVENTS.includes(evt as any);
+              const isDroneSupported = DRONE_SUPPORTED_EVENTS.includes(evt as any);
               const stepNum = 3 + idx;
-              const title = `${evt} Services (${isCore ? "8hr coverage" : "4hr coverage"})`;
+              const title =
+                evt === "Reception (4 hrs)"
+                  ? "Reception Services (4hr coverage)"
+                  : `${evt} Services (${isCore ? "8hr coverage" : "4hr coverage"})`;
               const keys = (isCore ? CORE_KEYS : PRE_KEYS)
                 .filter((k) => side !== "both" || (k !== "candidPhoto" && k !== "candidVideo"))
                 .filter((k) => {
@@ -1296,7 +1388,7 @@ Estimated Total: ${formattedTotal}`;
                   return true;
                 });
               const labels = getEventLabels(evt);
-              
+
               return (
                 <Group
                   key={evt}
@@ -1308,6 +1400,23 @@ Estimated Total: ${formattedTotal}`;
                   set={(k, p) => setEventService(evt, k, p)}
                   side={side}
                   advanced={isCore}
+                  droneSupported={isDroneSupported}
+                  hasVideography={hasEventVideography(evt)}
+                  droneCount={eventDrones[evt] || 0}
+                  onToggleDrone={() => {
+                    if (!hasEventVideography(evt)) return;
+                    setEventDrones((prev) => {
+                      const curr = prev[evt] || 0;
+                      const nextVal = curr > 0 ? 0 : side === "both" ? 2 : 1;
+                      return { ...prev, [evt]: nextVal };
+                    });
+                  }}
+                  onStepDrone={(nextVal) => {
+                    if (!hasEventVideography(evt)) return;
+                    const maxDrones = side === "both" ? 2 : 1;
+                    const clamped = Math.max(1, Math.min(maxDrones, nextVal));
+                    setEventDrones((prev) => ({ ...prev, [evt]: clamped }));
+                  }}
                 />
               );
             })}
@@ -1678,7 +1787,20 @@ function StepLabel({ n, title }: { n: number; title: string }) {
 }
 
 function Group({
-  n, title, keys, labels, state, set, side, advanced, note,
+  n,
+  title,
+  keys,
+  labels,
+  state,
+  set,
+  side,
+  advanced,
+  note,
+  droneSupported,
+  hasVideography,
+  droneCount = 0,
+  onToggleDrone,
+  onStepDrone,
 }: {
   n: number;
   title: string;
@@ -1689,7 +1811,23 @@ function Group({
   side: Side;
   advanced?: boolean;
   note?: string;
+  droneSupported?: boolean;
+  hasVideography?: boolean;
+  droneCount?: number;
+  onToggleDrone?: () => void;
+  onStepDrone?: (nextCount: number) => void;
 }) {
+  const droneActive = Boolean(droneSupported && hasVideography && droneCount > 0);
+  const droneHelperText = !hasVideography
+    ? "Requires videography selected"
+    : droneActive
+      ? side === "both"
+        ? droneCount >= 2
+          ? "1 drone per side (2 total)"
+          : "1 shared drone for both sides"
+        : "1 drone"
+      : "Aerial drone coverage for this event";
+
   return (
     <div className="mt-6 rounded-3xl border border-[color:var(--olive)]/12 bg-white p-8">
       <StepLabel n={n} title={title} />
@@ -1707,6 +1845,81 @@ function Group({
           />
         ))}
       </div>
+
+      {droneSupported && (
+        <div
+          className={`mt-3 rounded-2xl border p-4 transition-all ${
+            !hasVideography
+              ? "border-foreground/10 bg-gray-50/70 opacity-65"
+              : droneActive
+                ? "border-[color:var(--olive)]/40 bg-[color:var(--olive-tint)]/60"
+                : "border-[color:var(--olive)]/10 bg-white"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-foreground">
+                Helicam / Drone Videography
+              </div>
+              <div
+                className={`mt-0.5 text-[11px] ${
+                  !hasVideography
+                    ? "italic text-foreground/55"
+                    : droneActive
+                      ? "font-medium text-[color:var(--olive)]"
+                      : "text-foreground/55"
+                }`}
+              >
+                {droneHelperText}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              {droneActive && side === "both" && onStepDrone && (
+                <div className="flex shrink-0 items-center gap-1 rounded-full border border-[color:var(--olive)]/20 bg-white p-1">
+                  <button
+                    type="button"
+                    aria-label="decrement drone count"
+                    disabled={droneCount <= 1}
+                    onClick={() => onStepDrone(droneCount - 1)}
+                    className="grid h-7 w-7 cursor-pointer place-items-center rounded-full text-[color:var(--olive)] transition-colors hover:bg-[color:var(--olive-tint)] disabled:cursor-not-allowed disabled:opacity-35"
+                  >
+                    −
+                  </button>
+                  <span className="w-5 text-center text-sm font-semibold">
+                    {droneCount}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="increment drone count"
+                    disabled={droneCount >= 2}
+                    onClick={() => onStepDrone(droneCount + 1)}
+                    className="grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-[color:var(--olive)] text-white transition-transform hover:scale-105 disabled:cursor-not-allowed disabled:opacity-35"
+                  >
+                    +
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={!hasVideography}
+                onClick={() => onToggleDrone?.()}
+                aria-pressed={droneActive}
+                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all ${
+                  !hasVideography
+                    ? "cursor-not-allowed border border-foreground/15 bg-white text-foreground/40"
+                    : droneActive
+                      ? "cursor-pointer bg-[color:var(--olive)] text-white shadow-xs hover:opacity-95"
+                      : "cursor-pointer border border-[color:var(--olive)]/25 bg-white text-[color:var(--olive)] hover:bg-[color:var(--olive-tint)]"
+                }`}
+              >
+                {droneActive ? "Added ✓" : "+ Add Drone"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -2048,8 +2261,61 @@ const REVIEWS = [
   }
 ];
 
+const GOOGLE_REVIEWS_URL =
+  "https://www.google.com/search?sca_esv=641454aca0393425&hl=en-IN&sxsrf=APpeQnvSdgLEuL-KA75xl4NQmK7NPJAgAw:1784228635286&kgmid=/g/11wbjsq3xn&q=The+Photocrafters+weddings+%26+Events&shem=epsd1,ltae,rimspwouoe&shndl=30&source=sh/x/loc/act/m1/3&kgs=70ce021c9d4deefa&utm_source=epsd1,ltae,rimspwouoe,sh/x/loc/act/m1/3#mpd=~11439739493251826943/customers/reviews&lrd=0x3b08839be9ec0819:0x1308efa187c4a0c7,1";
+
+interface ReviewDisplayItem {
+  name: string;
+  text: string;
+  rating: number;
+  relativeTime?: string | null;
+  href?: string;
+}
+
 export function Reviews({ variant = "weddings" }: { variant?: "weddings" | "cocoon" }) {
-  const stream = [...REVIEWS, ...REVIEWS];
+  const [reviews, setReviews] = useState<ReviewDisplayItem[]>(() =>
+    REVIEWS.map((r) => ({ name: r.name, text: r.text, rating: 5 })),
+  );
+
+  useEffect(() => {
+    let active = true;
+    getCachedGoogleReviews()
+      .then((cached) => {
+        if (!active || !Array.isArray(cached) || cached.length === 0) return;
+        const mapped: ReviewDisplayItem[] = cached
+          .filter((r) => r.author_name?.trim() && r.text?.trim())
+          .map((r) => ({
+            name: r.author_name,
+            text: r.text,
+            rating: Math.max(1, Math.min(5, Math.round(r.rating || 5))),
+            relativeTime: r.relative_time,
+            href: r.author_uri || GOOGLE_REVIEWS_URL,
+          }));
+        if (mapped.length === 0) return;
+
+        if (mapped.length >= 6) {
+          setReviews(mapped);
+          return;
+        }
+        const seen = new Set(mapped.map((m) => m.name.trim().toLowerCase()));
+        const extras: ReviewDisplayItem[] = REVIEWS.filter(
+          (fallback) => !seen.has(fallback.name.trim().toLowerCase()),
+        ).map((fallback) => ({
+          name: fallback.name,
+          text: fallback.text,
+          rating: 5,
+        }));
+        setReviews([...mapped, ...extras]);
+      })
+      .catch(() => {
+        // Crash-proof fallback: keep hardcoded manual reviews silently
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const stream = [...reviews, ...reviews];
   const isCocoon = variant === "cocoon";
   return (
     <section id="reviews" className="overflow-hidden py-24 sm:py-32">
@@ -2075,24 +2341,27 @@ export function Reviews({ variant = "weddings" }: { variant?: "weddings" | "coco
       {/* Mobile (< md) on Cocoon: compact horizontal swipe row */}
       {isCocoon && (
         <div className="mt-10 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-5 pb-2 no-scrollbar md:hidden">
-          {REVIEWS.map((r, i) => (
+          {reviews.map((r, i) => (
             <a
               key={`mobile-${i}`}
-              href="https://www.google.com/search?sca_esv=641454aca0393425&hl=en-IN&sxsrf=APpeQnvSdgLEuL-KA75xl4NQmK7NPJAgAw:1784228635286&kgmid=/g/11wbjsq3xn&q=The+Photocrafters+weddings+%26+Events&shem=epsd1,ltae,rimspwouoe&shndl=30&source=sh/x/loc/act/m1/3&kgs=70ce021c9d4deefa&utm_source=epsd1,ltae,rimspwouoe,sh/x/loc/act/m1/3#mpd=~11439739493251826943/customers/reviews&lrd=0x3b08839be9ec0819:0x1308efa187c4a0c7,1"
+              href={r.href || GOOGLE_REVIEWS_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="block w-[80vw] max-w-[300px] shrink-0 snap-center rounded-2xl border border-[#3f5246]/12 bg-white p-4 text-left no-underline shadow-sm"
             >
               <div className="flex items-center gap-2.5">
                 <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#eef2ef] font-display text-xs font-semibold text-[#3f5246]">
-                  {r.name[0].toUpperCase()}
+                  {r.name[0]?.toUpperCase() || "G"}
                 </div>
                 <div className="min-w-0">
                   <div className="truncate text-sm font-semibold text-[#2c3530]">{r.name}</div>
-                  <div className="flex gap-0.5 text-xs text-[#f4b400]" aria-label="5 stars">
-                    {"★★★★★".split("").map((s, k) => (
-                      <span key={k}>{s}</span>
-                    ))}
+                  <div className="flex items-center gap-1.5 text-xs text-[#f4b400]" aria-label={`${r.rating} stars`}>
+                    <span>{"★".repeat(r.rating)}</span>
+                    {r.relativeTime && (
+                      <span className="truncate text-[10px] font-medium text-[#5f7367]">
+                        · {r.relativeTime}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2120,7 +2389,7 @@ export function Reviews({ variant = "weddings" }: { variant?: "weddings" | "coco
             {stream.map((r, i) => (
               <a
                 key={i}
-                href="https://www.google.com/search?sca_esv=641454aca0393425&hl=en-IN&sxsrf=APpeQnvSdgLEuL-KA75xl4NQmK7NPJAgAw:1784228635286&kgmid=/g/11wbjsq3xn&q=The+Photocrafters+weddings+%26+Events&shem=epsd1,ltae,rimspwouoe&shndl=30&source=sh/x/loc/act/m1/3&kgs=70ce021c9d4deefa&utm_source=epsd1,ltae,rimspwouoe,sh/x/loc/act/m1/3#mpd=~11439739493251826943/customers/reviews&lrd=0x3b08839be9ec0819:0x1308efa187c4a0c7,1"
+                href={r.href || GOOGLE_REVIEWS_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={`block w-[340px] shrink-0 cursor-pointer rounded-3xl border bg-white p-6 text-left no-underline shadow-sm transition-shadow hover:shadow-md ${
@@ -2135,7 +2404,7 @@ export function Reviews({ variant = "weddings" }: { variant?: "weddings" | "coco
                         : "bg-[color:var(--olive-tint)] text-[color:var(--olive)]"
                     }`}
                   >
-                    {r.name[0].toUpperCase()}
+                    {r.name[0]?.toUpperCase() || "G"}
                   </div>
                   <div className="min-w-0">
                     <div
@@ -2145,10 +2414,17 @@ export function Reviews({ variant = "weddings" }: { variant?: "weddings" | "coco
                     >
                       {r.name}
                     </div>
-                    <div className="flex gap-0.5 text-[#f4b400]" aria-label="5 stars">
-                      {"★★★★★".split("").map((s, k) => (
-                        <span key={k}>{s}</span>
-                      ))}
+                    <div className="flex items-center gap-1.5 text-[#f4b400]" aria-label={`${r.rating} stars`}>
+                      <span>{"★".repeat(r.rating)}</span>
+                      {r.relativeTime && (
+                        <span
+                          className={`truncate text-[10px] font-medium ${
+                            isCocoon ? "text-[#5f7367]" : "text-foreground/45"
+                          }`}
+                        >
+                          · {r.relativeTime}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>

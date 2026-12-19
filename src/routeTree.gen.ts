@@ -15,6 +15,7 @@ import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as PackagesRouteImport } from './routes/packages'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminGalleriesRouteImport } from './routes/admin.galleries'
+import { Route as ApiSyncReviewsRouteImport } from './routes/api.sync-reviews'
 import { Route as BlogIndexRouteImport } from './routes/blog/index'
 import { Route as BlogPostSlugRouteImport } from './routes/blog/$postSlug'
 import { Route as GSlugRouteImport } from './routes/g.$slug'
@@ -49,6 +50,11 @@ const AdminGalleriesRoute = AdminGalleriesRouteImport.update({
   path: '/admin/galleries',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSyncReviewsRoute = ApiSyncReviewsRouteImport.update({
+  id: '/api/sync-reviews',
+  path: '/api/sync-reviews',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BlogIndexRoute = BlogIndexRouteImport.update({
   id: '/blog/',
   path: '/blog/',
@@ -71,6 +77,7 @@ export interface FileRoutesByFullPath {
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
   '/admin/galleries': typeof AdminGalleriesRoute
+  '/api/sync-reviews': typeof ApiSyncReviewsRoute
   '/blog/$postSlug': typeof BlogPostSlugRoute
   '/g/$slug': typeof GSlugRoute
   '/admin/': typeof AdminIndexRoute
@@ -82,6 +89,7 @@ export interface FileRoutesByTo {
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
   '/admin/galleries': typeof AdminGalleriesRoute
+  '/api/sync-reviews': typeof ApiSyncReviewsRoute
   '/blog/$postSlug': typeof BlogPostSlugRoute
   '/g/$slug': typeof GSlugRoute
   '/admin': typeof AdminIndexRoute
@@ -94,6 +102,7 @@ export interface FileRoutesById {
   '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
   '/admin/galleries': typeof AdminGalleriesRoute
+  '/api/sync-reviews': typeof ApiSyncReviewsRoute
   '/blog/$postSlug': typeof BlogPostSlugRoute
   '/g/$slug': typeof GSlugRoute
   '/admin/': typeof AdminIndexRoute
@@ -107,6 +116,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/packages'
     | '/admin/galleries'
+    | '/api/sync-reviews'
     | '/blog/$postSlug'
     | '/g/$slug'
     | '/admin/'
@@ -118,6 +128,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/packages'
     | '/admin/galleries'
+    | '/api/sync-reviews'
     | '/blog/$postSlug'
     | '/g/$slug'
     | '/admin'
@@ -129,6 +140,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/packages'
     | '/admin/galleries'
+    | '/api/sync-reviews'
     | '/blog/$postSlug'
     | '/g/$slug'
     | '/admin/'
@@ -141,6 +153,7 @@ export interface RootRouteChildren {
   GalleryRoute: typeof GalleryRoute
   PackagesRoute: typeof PackagesRoute
   AdminGalleriesRoute: typeof AdminGalleriesRoute
+  ApiSyncReviewsRoute: typeof ApiSyncReviewsRoute
   BlogPostSlugRoute: typeof BlogPostSlugRoute
   GSlugRoute: typeof GSlugRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -191,6 +204,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminGalleriesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/sync-reviews': {
+      id: '/api/sync-reviews'
+      path: '/api/sync-reviews'
+      fullPath: '/api/sync-reviews'
+      preLoaderRoute: typeof ApiSyncReviewsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/blog/': {
       id: '/blog/'
       path: '/blog'
@@ -221,6 +241,7 @@ const rootRouteChildren: RootRouteChildren = {
   GalleryRoute: GalleryRoute,
   PackagesRoute: PackagesRoute,
   AdminGalleriesRoute: AdminGalleriesRoute,
+  ApiSyncReviewsRoute: ApiSyncReviewsRoute,
   BlogPostSlugRoute: BlogPostSlugRoute,
   GSlugRoute: GSlugRoute,
   AdminIndexRoute: AdminIndexRoute,
