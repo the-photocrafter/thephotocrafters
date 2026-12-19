@@ -84,6 +84,7 @@ export interface AdminGalleryMutationInput {
   clientName: string;
   slug: string;
   driveFolderInput: string;
+  editedDriveFolderInput?: string;
   brand: GalleryBrand;
   pinCode?: string;
   eventDate?: string;
@@ -105,6 +106,10 @@ function parseGalleryMutationInput(
     clientName: String(raw.clientName ?? "").trim(),
     slug: normalizeSlug(String(raw.slug ?? "")),
     driveFolderInput: String(raw.driveFolderInput ?? "").trim(),
+    editedDriveFolderInput:
+      typeof raw.editedDriveFolderInput === "string"
+        ? raw.editedDriveFolderInput.trim()
+        : "",
     brand: raw.brand === "cocoon" ? "cocoon" : "weddings",
     pinCode: typeof raw.pinCode === "string" ? raw.pinCode.trim() : undefined,
     eventDate:
@@ -225,11 +230,24 @@ export const deleteAdminGallery = createServerFn({ method: "POST" })
 
 export const listAdminGalleryPhotos = createServerFn({ method: "POST" })
   .validator(
-    (input: unknown): { password: string; driveFolderInput: string } => {
+    (
+      input: unknown,
+    ): {
+      password: string;
+      driveFolderInput?: string;
+      editedDriveFolderInput?: string;
+    } => {
       const raw = (input ?? {}) as Record<string, unknown>;
       return {
         password: String(raw.password ?? ""),
-        driveFolderInput: String(raw.driveFolderInput ?? "").trim(),
+        driveFolderInput:
+          typeof raw.driveFolderInput === "string"
+            ? raw.driveFolderInput.trim()
+            : "",
+        editedDriveFolderInput:
+          typeof raw.editedDriveFolderInput === "string"
+            ? raw.editedDriveFolderInput.trim()
+            : "",
       };
     },
   )
@@ -243,7 +261,11 @@ export const listAdminGalleryPhotos = createServerFn({ method: "POST" })
       const { listAdminGalleryPhotosServer } = await import(
         "@/server/driveGallery"
       );
-      return listAdminGalleryPhotosServer(data.password, data.driveFolderInput);
+      return listAdminGalleryPhotosServer(
+        data.password,
+        data.driveFolderInput,
+        data.editedDriveFolderInput,
+      );
     },
   );
 

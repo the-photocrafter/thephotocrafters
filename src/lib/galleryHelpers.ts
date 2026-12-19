@@ -24,7 +24,8 @@ export interface ClientGalleryRecord extends GallerySettingsFields {
   created_at: string;
   client_name: string;
   slug: string;
-  drive_folder_id: string;
+  drive_folder_id: string | null;
+  edited_drive_folder_id: string | null;
   brand: GalleryBrand;
   pin_code: string | null;
   event_date: string | null;
@@ -37,7 +38,8 @@ export interface AdminGallerySummary extends GallerySettingsFields {
   created_at: string;
   client_name: string;
   slug: string;
-  drive_folder_id: string;
+  drive_folder_id: string | null;
+  edited_drive_folder_id: string | null;
   brand: GalleryBrand;
   has_pin: boolean;
   pin_code: string | null;
@@ -82,6 +84,15 @@ export interface PublicGalleryMeta extends GallerySettingsFields {
   og_image_url: string;
   og_image_width?: number;
   og_image_height?: number;
+  has_all_photos: boolean;
+  has_edited_photos: boolean;
+}
+
+export interface LockedSelectionSnapshot {
+  selectedIds: string[];
+  coverPhotoIds: string[];
+  photoNotes: Record<string, string>;
+  clientNote: string | null;
 }
 
 export type PublicGalleryResponse =
@@ -94,6 +105,9 @@ export type PublicGalleryResponse =
       meta: PublicGalleryMeta;
       categories: DriveGalleryCategory[];
       photos: DriveGalleryPhoto[];
+      editedCategories: DriveGalleryCategory[];
+      editedPhotos: DriveGalleryPhoto[];
+      lockedSelection?: LockedSelectionSnapshot | null;
     };
 
 export interface SelectedGalleryFile {
@@ -187,4 +201,19 @@ export function parseFocalPointCoords(value: unknown): {
     x: match ? Number(match[1]) : 50,
     y: match ? Number(match[2]) : 50,
   };
+}
+
+/**
+ * Sanitizes a gallery title or folder name for safe ZIP filenames and folder paths.
+ */
+export function sanitizeFileSystemName(
+  value: string,
+  fallback = "Client Gallery",
+): string {
+  const cleaned = value
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[.\s]+|[.\s]+$/g, "")
+    .trim();
+  return cleaned || fallback;
 }

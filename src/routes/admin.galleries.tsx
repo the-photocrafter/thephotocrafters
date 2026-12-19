@@ -34,6 +34,7 @@ import {
   normalizeSlug,
   normalizeSortOrder,
   parseFocalPointCoords,
+  sanitizeFileSystemName,
   type AdminGallerySelectionSummary,
   type AdminGallerySummary,
   type DriveGalleryCategory,
@@ -65,7 +66,8 @@ const SUPABASE_SETUP_SQL = `create table if not exists public.client_galleries (
   created_at timestamptz not null default now(),
   client_name text not null,
   slug text not null unique,
-  drive_folder_id text not null,
+  drive_folder_id text,
+  edited_drive_folder_id text,
   brand text not null default 'weddings' check (brand in ('weddings', 'cocoon')),
   pin_code text,
   event_date text,
@@ -81,6 +83,8 @@ const SUPABASE_SETUP_SQL = `create table if not exists public.client_galleries (
   watermark_downloads boolean not null default true
 );
 alter table public.client_galleries
+  alter column drive_folder_id drop not null,
+  add column if not exists edited_drive_folder_id text,
   add column if not exists cover_photo_id text,
   add column if not exists cover_focal_point text not null default '50% 50%',
   add column if not exists selection_locked boolean not null default false,
@@ -254,6 +258,7 @@ function AdminGalleriesPage() {
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [driveInput, setDriveInput] = useState("");
+  const [editedDriveInput, setEditedDriveInput] = useState("");
   const [brand, setBrand] = useState<GalleryBrand>("weddings");
   const [pinCode, setPinCode] = useState("");
   const [eventDate, setEventDate] = useState("");
@@ -302,6 +307,7 @@ function AdminGalleriesPage() {
   const [savingFocalPoint, setSavingFocalPoint] = useState(false);
 
   const extractedFolderId = extractDriveFolderId(driveInput);
+  const extractedEditedFolderId = extractDriveFolderId(editedDriveInput);
 
   const groupedSelections = useMemo((): GroupedClientSelection[] => {
     const groups = new Map<
@@ -483,6 +489,7 @@ function AdminGalleriesPage() {
     setSlug("");
     setSlugTouched(false);
     setDriveInput("");
+    setEditedDriveInput("");
     setBrand("weddings");
     setPinCode("");
     setEventDate("");
@@ -502,7 +509,8 @@ function AdminGalleriesPage() {
     setClientName(item.client_name);
     setSlug(item.slug);
     setSlugTouched(true);
-    setDriveInput(item.drive_folder_id);
+    setDriveInput(item.drive_folder_id ?? "");
+    setEditedDriveInput(item.edited_drive_folder_id ?? "");
     setBrand(item.brand);
     setPinCode(item.pin_code ?? "");
     setEventDate(item.event_date ?? "");
@@ -521,9 +529,17 @@ function AdminGalleriesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setFormError(null);
     setFormSuccess(null);
+
+    if (!driveInput.trim() && !editedDriveInput.trim()) {
+      setFormError(
+        "Please provide at least one Google Drive folder link (All Photos or Edited Photos).",
+      );
+      return;
+    }
+
+    setSubmitting(true);
 
     try {
       if (editingId) {
@@ -534,6 +550,7 @@ function AdminGalleriesPage() {
             clientName,
             slug,
             driveFolderInput: driveInput,
+            editedDriveFolderInput: editedDriveInput,
             brand,
             pinCode: pinCode || undefined,
             eventDate: eventDate || undefined,
@@ -559,6 +576,7 @@ function AdminGalleriesPage() {
             clientName,
             slug,
             driveFolderInput: driveInput,
+            editedDriveFolderInput: editedDriveInput,
             brand,
             pinCode: pinCode || undefined,
             eventDate: eventDate || undefined,
@@ -676,7 +694,8 @@ function AdminGalleriesPage() {
       const res = await listAdminGalleryPhotos({
         data: {
           password: adminPassword,
-          driveFolderInput: item.drive_folder_id,
+          driveFolderInput: item.drive_folder_id ?? "",
+          editedDriveFolderInput: item.edited_drive_folder_id ?? "",
         },
       });
       setCoverModalCategories(res.categories);
@@ -844,17 +863,37 @@ function AdminGalleriesPage() {
       const usedPaths = new Set<string>();
       let completed = 0;
 
+      const matchedGallery = galleries.find(
+        (g) => g.id === selection.gallery_id,
+      );
+      const safeTitle = sanitizeFileSystemName(
+        matchedGallery?.client_name ?? selection.client_name,
+        "Client Gallery",
+      );
+
       const makeUniquePath = (folderName: string, fileName: string) => {
-        const cleanFolder = folderName.replace(/[\\/:*?"<>|]/g, "_").trim();
-        const cleanFile = fileName.replace(/[\\/:*?"<>|]/g, "_").trim();
-        let candidate = cleanFolder ? `${cleanFolder}/${cleanFile}` : cleanFile;
+        const trimmedFolder = folderName.trim();
+        const isGenericRoot =
+          !trimmedFolder ||
+          trimmedFolder.toLowerCase() === "gallery" ||
+          trimmedFolder.toLowerCase() === safeTitle.toLowerCase();
+        const cleanSubfolder = isGenericRoot
+          ? ""
+          : sanitizeFileSystemName(trimmedFolder, "");
+        const cleanFile =
+          fileName.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").trim() ||
+          "photo.jpg";
+        const baseFolder = cleanSubfolder
+          ? `${safeTitle}/${cleanSubfolder}`
+          : safeTitle;
+        let candidate = `${baseFolder}/${cleanFile}`;
         let counter = 1;
         while (usedPaths.has(candidate)) {
           const dotIdx = cleanFile.lastIndexOf(".");
           const stem = dotIdx > 0 ? cleanFile.slice(0, dotIdx) : cleanFile;
           const ext = dotIdx > 0 ? cleanFile.slice(dotIdx) : "";
           const numbered = `${stem} (${counter})${ext}`;
-          candidate = cleanFolder ? `${cleanFolder}/${numbered}` : numbered;
+          candidate = `${baseFolder}/${numbered}`;
           counter += 1;
         }
         usedPaths.add(candidate);
@@ -890,9 +929,7 @@ function AdminGalleriesPage() {
       );
 
       const zipBlob = await zip.generateAsync({ type: "blob" });
-      const slugPart =
-        selection.gallery_slug || normalizeSlug(selection.client_name) || "client";
-      triggerBlobDownload(zipBlob, `${slugPart}-selected-album.zip`);
+      triggerBlobDownload(zipBlob, `${safeTitle} - Selected.zip`);
     } catch (err) {
       setDownloadError(
         err instanceof Error
@@ -1145,39 +1182,78 @@ function AdminGalleriesPage() {
                   </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="drive-folder"
-                    className="block text-xs font-semibold uppercase tracking-wider text-[#5f7367]"
-                  >
-                    Google Drive Folder Link or ID *
-                  </label>
-                  <input
-                    id="drive-folder"
-                    type="text"
-                    required
-                    value={driveInput}
-                    onChange={(e) => setDriveInput(e.target.value)}
-                    placeholder="https://drive.google.com/drive/folders/..."
-                    className="mt-1.5 w-full rounded-2xl border border-[#3f5246]/20 bg-[#faf8f5] px-4 py-2.5 text-sm outline-none transition-colors focus:border-[#3f5246] focus:bg-white"
-                  />
-                  {driveInput.trim() && (
-                    <div className="mt-1.5 flex items-center gap-1.5 text-xs">
-                      <FolderOpen className="h-3.5 w-3.5 text-[#5f7367]" />
-                      {extractedFolderId ? (
-                        <span className="text-[#3f5246]">
-                          Folder ID:{" "}
-                          <code className="rounded bg-[#eef2ef] px-1.5 py-0.5 font-mono text-[11px]">
-                            {extractedFolderId}
-                          </code>
-                        </span>
-                      ) : (
-                        <span className="text-amber-700">
-                          Could not detect a valid Drive folder ID yet.
-                        </span>
-                      )}
-                    </div>
-                  )}
+                <div className="space-y-3 rounded-2xl border border-[#3f5246]/12 bg-[#faf8f5]/70 p-3.5">
+                  <div>
+                    <label
+                      htmlFor="drive-folder"
+                      className="block text-xs font-semibold uppercase tracking-wider text-[#5f7367]"
+                    >
+                      All Photos / Raw Gallery Drive Link
+                    </label>
+                    <input
+                      id="drive-folder"
+                      type="text"
+                      value={driveInput}
+                      onChange={(e) => setDriveInput(e.target.value)}
+                      placeholder="https://drive.google.com/drive/folders/..."
+                      className="mt-1.5 w-full rounded-2xl border border-[#3f5246]/20 bg-white px-4 py-2.5 text-sm outline-none transition-colors focus:border-[#3f5246]"
+                    />
+                    {driveInput.trim() && (
+                      <div className="mt-1.5 flex items-center gap-1.5 text-xs">
+                        <FolderOpen className="h-3.5 w-3.5 text-[#5f7367]" />
+                        {extractedFolderId ? (
+                          <span className="text-[#3f5246]">
+                            Raw Folder ID:{" "}
+                            <code className="rounded bg-[#eef2ef] px-1.5 py-0.5 font-mono text-[11px]">
+                              {extractedFolderId}
+                            </code>
+                          </span>
+                        ) : (
+                          <span className="text-amber-700">
+                            Could not detect a valid Drive folder ID yet.
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="edited-drive-folder"
+                      className="block text-xs font-semibold uppercase tracking-wider text-[#5f7367]"
+                    >
+                      Edited Photos Drive Link
+                    </label>
+                    <input
+                      id="edited-drive-folder"
+                      type="text"
+                      value={editedDriveInput}
+                      onChange={(e) => setEditedDriveInput(e.target.value)}
+                      placeholder="https://drive.google.com/drive/folders/..."
+                      className="mt-1.5 w-full rounded-2xl border border-[#3f5246]/20 bg-white px-4 py-2.5 text-sm outline-none transition-colors focus:border-[#3f5246]"
+                    />
+                    {editedDriveInput.trim() && (
+                      <div className="mt-1.5 flex items-center gap-1.5 text-xs">
+                        <FolderOpen className="h-3.5 w-3.5 text-[#5f7367]" />
+                        {extractedEditedFolderId ? (
+                          <span className="text-[#3f5246]">
+                            Edited Folder ID:{" "}
+                            <code className="rounded bg-[#eef2ef] px-1.5 py-0.5 font-mono text-[11px]">
+                              {extractedEditedFolderId}
+                            </code>
+                          </span>
+                        ) : (
+                          <span className="text-amber-700">
+                            Could not detect a valid Edited Drive folder ID yet.
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <p className="text-[11px] leading-relaxed text-[#5f7367]">
+                    Save at least one link: <strong>Edited only</strong> hides raw photos &amp; selection; <strong>Both links</strong> opens Edited Photos first with an All Photos tab.
+                  </p>
                 </div>
 
                 <div>
@@ -1508,6 +1584,16 @@ function AdminGalleriesPage() {
                                   {formattedDate}
                                 </span>
                               )}
+                              {item.edited_drive_folder_id && !item.drive_folder_id && (
+                                <span className="rounded-full bg-[#3f5246]/12 px-2.5 py-0.5 text-[10px] font-semibold text-[#3f5246]">
+                                  Edited Photos Only
+                                </span>
+                              )}
+                              {item.edited_drive_folder_id && item.drive_folder_id && (
+                                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                                  Edited + All Photos
+                                </span>
+                              )}
                               {item.cover_photo_id && (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-[#c5b49b]/70 bg-white px-2.5 py-0.5 text-[10px] font-semibold text-[#3f5246]">
                                   <ImageIcon className="h-2.5 w-2.5" />
@@ -1540,10 +1626,22 @@ function AdminGalleriesPage() {
                               <span className="font-mono text-[#3f5246]">
                                 /g/{item.slug}
                               </span>
-                              <span>•</span>
-                              <span className="truncate font-mono text-[11px]">
-                                Drive: {item.drive_folder_id}
-                              </span>
+                              {item.drive_folder_id && (
+                                <>
+                                  <span>•</span>
+                                  <span className="truncate font-mono text-[11px]">
+                                    Raw: {item.drive_folder_id}
+                                  </span>
+                                </>
+                              )}
+                              {item.edited_drive_folder_id && (
+                                <>
+                                  <span>•</span>
+                                  <span className="truncate font-mono text-[11px]">
+                                    Edited: {item.edited_drive_folder_id}
+                                  </span>
+                                </>
+                              )}
                               {item.max_selection_limit > 0 && (
                                 <>
                                   <span>•</span>

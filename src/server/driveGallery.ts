@@ -14,6 +14,7 @@ import {
   type GallerySelectionRecord,
   type GallerySettingsFields,
   type GallerySortOrder,
+  type LockedSelectionSnapshot,
   type PublicGalleryMeta,
   type PublicGalleryResponse,
   type SelectedGalleryFile,
@@ -27,7 +28,8 @@ import {
  *   created_at timestamptz not null default now(),
  *   client_name text not null,
  *   slug text not null unique,
- *   drive_folder_id text not null,
+ *   drive_folder_id text,
+ *   edited_drive_folder_id text,
  *   brand text not null default 'weddings' check (brand in ('weddings', 'cocoon')),
  *   pin_code text,
  *   event_date text,
@@ -43,6 +45,8 @@ import {
  *   watermark_downloads boolean not null default true
  * );
  * alter table public.client_galleries
+ *   alter column drive_folder_id drop not null,
+ *   add column if not exists edited_drive_folder_id text,
  *   add column if not exists cover_photo_id text,
  *   add column if not exists cover_focal_point text not null default '50% 50%',
  *   add column if not exists selection_locked boolean not null default false,
@@ -422,8 +426,50 @@ function buildPublicMeta(
     cover_photo_id: row.cover_photo_id?.trim() || null,
     cover_focal_point: normalizeFocalPoint(row.cover_focal_point),
     og_image_url: ogImageUrl,
+    has_all_photos: Boolean(row.drive_folder_id?.trim()),
+    has_edited_photos: Boolean(row.edited_drive_folder_id?.trim()),
     ...dims,
     ...settings,
+  };
+}
+
+function buildLockedSelectionSnapshot(
+  rows: GallerySelectionRecord[],
+): LockedSelectionSnapshot | null {
+  if (rows.length === 0) return null;
+  const selectedIds = new Set<string>();
+  const coverIds = new Set<string>();
+  const photoNotes: Record<string, string> = {};
+  let latestClientNote: string | null = null;
+
+  for (const sel of rows) {
+    if (Array.isArray(sel.selected_files)) {
+      for (const file of sel.selected_files) {
+        if (file?.id) selectedIds.add(file.id);
+      }
+    }
+    if (Array.isArray(sel.cover_photo_ids)) {
+      for (const cid of sel.cover_photo_ids) {
+        if (cid) coverIds.add(cid);
+      }
+    }
+    if (sel.photo_notes && typeof sel.photo_notes === "object") {
+      for (const [fid, noteText] of Object.entries(sel.photo_notes)) {
+        if (!photoNotes[fid] && typeof noteText === "string" && noteText.trim()) {
+          photoNotes[fid] = noteText.trim();
+        }
+      }
+    }
+    if (!latestClientNote && sel.client_note?.trim()) {
+      latestClientNote = sel.client_note.trim();
+    }
+  }
+
+  return {
+    selectedIds: Array.from(selectedIds),
+    coverPhotoIds: Array.from(coverIds),
+    photoNotes,
+    clientNote: latestClientNote,
   };
 }
 
@@ -463,6 +509,9 @@ export async function getPublicGalleryServer(data: {
 
   const brand: GalleryBrand = row.brand === "cocoon" ? "cocoon" : "weddings";
   const customCoverId = row.cover_photo_id?.trim() || null;
+  const rawFolderId = row.drive_folder_id?.trim() || null;
+  const editedFolderId = row.edited_drive_folder_id?.trim() || null;
+  const primaryCoverFolder = editedFolderId || rawFolderId || "";
 
   if (isDateExpired(row.expiry_date)) {
     const ogImageUrl = customCoverId
@@ -479,8 +528,8 @@ export async function getPublicGalleryServer(data: {
     let coverIdForOg = customCoverId;
     let coverDims: { id: string; width?: number; height?: number } | null =
       null;
-    if (!coverIdForOg) {
-      coverDims = await getFirstDriveCoverPhoto(row.drive_folder_id);
+    if (!coverIdForOg && primaryCoverFolder) {
+      coverDims = await getFirstDriveCoverPhoto(primaryCoverFolder);
       coverIdForOg = coverDims?.id ?? null;
     }
     const ogImageUrl = coverIdForOg
@@ -499,16 +548,46 @@ export async function getPublicGalleryServer(data: {
   }
 
   try {
-    const { categories, photos } = await syncDriveGalleryFolder(
-      row.drive_folder_id,
-    );
+    const emptyFolder = { categories: [], photos: [] };
+    const supabase = getSupabaseAdminClient();
+    const shouldFetchLockedSelection =
+      Boolean(row.selection_locked) && Boolean(rawFolderId);
+
+    const [allResult, editedResult, selectionRowsRes] = await Promise.all([
+      rawFolderId
+        ? syncDriveGalleryFolder(rawFolderId)
+        : Promise.resolve(emptyFolder),
+      editedFolderId
+        ? syncDriveGalleryFolder(editedFolderId)
+        : Promise.resolve(emptyFolder),
+      shouldFetchLockedSelection
+        ? supabase
+            .from("gallery_selections")
+            .select("*")
+            .eq("gallery_id", row.id)
+            .order("created_at", { ascending: false })
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+
+    const combinedForCover = [...editedResult.photos, ...allResult.photos];
     const chosenHero = customCoverId
-      ? photos.find((p) => p.id === customCoverId) ?? photos[0]
-      : photos[0];
+      ? combinedForCover.find((p) => p.id === customCoverId) ??
+        editedResult.photos[0] ??
+        allResult.photos[0]
+      : editedResult.photos[0] ?? allResult.photos[0];
     const heroPhotoId = customCoverId ?? chosenHero?.id ?? null;
     const ogImageUrl = heroPhotoId
       ? `https://lh3.googleusercontent.com/d/${heroPhotoId}=s1200`
       : getDefaultBrandOgImage(brand);
+
+    const lockedSelection =
+      shouldFetchLockedSelection &&
+      Array.isArray(selectionRowsRes.data) &&
+      selectionRowsRes.data.length > 0
+        ? buildLockedSelectionSnapshot(
+            selectionRowsRes.data as GallerySelectionRecord[],
+          )
+        : null;
 
     return {
       status: "ok",
@@ -517,8 +596,11 @@ export async function getPublicGalleryServer(data: {
         ogImageUrl,
         getScaledS1200Dimensions(chosenHero?.width, chosenHero?.height),
       ),
-      categories,
-      photos,
+      categories: allResult.categories,
+      photos: allResult.photos,
+      editedCategories: editedResult.categories,
+      editedPhotos: editedResult.photos,
+      lockedSelection,
     };
   } catch (err) {
     const fallbackOg = customCoverId
@@ -686,7 +768,8 @@ function mapRowToAdminSummary(row: ClientGalleryRecord): AdminGallerySummary {
     created_at: row.created_at,
     client_name: row.client_name,
     slug: row.slug,
-    drive_folder_id: row.drive_folder_id,
+    drive_folder_id: row.drive_folder_id?.trim() || null,
+    edited_drive_folder_id: row.edited_drive_folder_id?.trim() || null,
     brand: row.brand === "cocoon" ? "cocoon" : "weddings",
     has_pin: Boolean(row.pin_code?.trim()),
     pin_code: row.pin_code,
@@ -695,6 +778,37 @@ function mapRowToAdminSummary(row: ClientGalleryRecord): AdminGallerySummary {
     cover_focal_point: normalizeFocalPoint(row.cover_focal_point),
     ...extractGallerySettings(row),
   };
+}
+
+function resolveDriveFolderLinks(
+  driveFolderInput?: string,
+  editedDriveFolderInput?: string,
+): { driveFolderId: string | null; editedDriveFolderId: string | null } {
+  const rawInput = driveFolderInput?.trim() ?? "";
+  const editedInput = editedDriveFolderInput?.trim() ?? "";
+
+  const driveFolderId = rawInput ? extractDriveFolderId(rawInput) : null;
+  const editedDriveFolderId = editedInput
+    ? extractDriveFolderId(editedInput)
+    : null;
+
+  if (rawInput && !driveFolderId) {
+    throw new Error(
+      "Please paste a valid Google Drive folder URL or ID for All Photos / Raw Gallery.",
+    );
+  }
+  if (editedInput && !editedDriveFolderId) {
+    throw new Error(
+      "Please paste a valid Google Drive folder URL or ID for Edited Photos.",
+    );
+  }
+  if (!driveFolderId && !editedDriveFolderId) {
+    throw new Error(
+      "Please provide at least one Google Drive folder link (All Photos or Edited Photos).",
+    );
+  }
+
+  return { driveFolderId, editedDriveFolderId };
 }
 
 export async function listAdminGalleriesServer(
@@ -719,6 +833,7 @@ export async function createAdminGalleryServer(data: {
   clientName: string;
   slug: string;
   driveFolderInput: string;
+  editedDriveFolderInput?: string;
   brand: GalleryBrand;
   pinCode?: string;
   eventDate?: string;
@@ -738,10 +853,10 @@ export async function createAdminGalleryServer(data: {
   if (!clientName) throw new Error("Client name is required.");
   if (!slug) throw new Error("Custom URL slug is required.");
 
-  const driveFolderId = extractDriveFolderId(data.driveFolderInput);
-  if (!driveFolderId) {
-    throw new Error("Please paste a valid Google Drive folder URL or folder ID.");
-  }
+  const { driveFolderId, editedDriveFolderId } = resolveDriveFolderLinks(
+    data.driveFolderInput,
+    data.editedDriveFolderInput,
+  );
 
   const cleanPin = data.pinCode ? data.pinCode.trim() : null;
   if (cleanPin && !/^\d{4}$/.test(cleanPin)) {
@@ -755,6 +870,7 @@ export async function createAdminGalleryServer(data: {
       client_name: clientName,
       slug,
       drive_folder_id: driveFolderId,
+      edited_drive_folder_id: editedDriveFolderId,
       brand: data.brand === "cocoon" ? "cocoon" : "weddings",
       pin_code: cleanPin || null,
       event_date: data.eventDate?.trim() || null,
@@ -792,6 +908,7 @@ export async function updateAdminGalleryServer(data: {
   clientName: string;
   slug: string;
   driveFolderInput: string;
+  editedDriveFolderInput?: string;
   brand: GalleryBrand;
   pinCode?: string;
   eventDate?: string;
@@ -812,10 +929,10 @@ export async function updateAdminGalleryServer(data: {
   if (!clientName) throw new Error("Client name is required.");
   if (!slug) throw new Error("Custom URL slug is required.");
 
-  const driveFolderId = extractDriveFolderId(data.driveFolderInput);
-  if (!driveFolderId) {
-    throw new Error("Please paste a valid Google Drive folder URL or folder ID.");
-  }
+  const { driveFolderId, editedDriveFolderId } = resolveDriveFolderLinks(
+    data.driveFolderInput,
+    data.editedDriveFolderInput,
+  );
 
   const cleanPin = data.pinCode ? data.pinCode.trim() : null;
   if (cleanPin && !/^\d{4}$/.test(cleanPin)) {
@@ -829,6 +946,7 @@ export async function updateAdminGalleryServer(data: {
       client_name: clientName,
       slug,
       drive_folder_id: driveFolderId,
+      edited_drive_folder_id: editedDriveFolderId,
       brand: data.brand === "cocoon" ? "cocoon" : "weddings",
       pin_code: cleanPin || null,
       event_date: data.eventDate?.trim() || null,
@@ -916,13 +1034,62 @@ export async function updateAdminGallerySettingsServer(data: {
 
 export async function listAdminGalleryPhotosServer(
   password: string,
-  driveFolderInput: string,
+  driveFolderInput?: string,
+  editedDriveFolderInput?: string,
 ): Promise<{
   categories: DriveGalleryCategory[];
   photos: DriveGalleryPhoto[];
 }> {
   assertAdminPassword(password);
-  return syncDriveGalleryFolder(driveFolderInput);
+  const rawInput = driveFolderInput?.trim() ?? "";
+  const editedInput = editedDriveFolderInput?.trim() ?? "";
+  const emptyFolder = { categories: [], photos: [] };
+
+  const [rawRes, editedRes] = await Promise.all([
+    rawInput ? syncDriveGalleryFolder(rawInput) : Promise.resolve(emptyFolder),
+    editedInput
+      ? syncDriveGalleryFolder(editedInput)
+      : Promise.resolve(emptyFolder),
+  ]);
+
+  if (!rawInput) return editedRes;
+  if (!editedInput) return rawRes;
+
+  const seenIds = new Set<string>();
+  const combinedPhotos: DriveGalleryPhoto[] = [];
+
+  for (const photo of editedRes.photos) {
+    if (seenIds.has(photo.id)) continue;
+    seenIds.add(photo.id);
+    combinedPhotos.push({
+      ...photo,
+      category: `Edited · ${photo.category}`,
+      categoryId: `edited_${photo.categoryId}`,
+    });
+  }
+  for (const photo of rawRes.photos) {
+    if (seenIds.has(photo.id)) continue;
+    seenIds.add(photo.id);
+    combinedPhotos.push(photo);
+  }
+
+  const combinedCategories: DriveGalleryCategory[] = [
+    ...(editedRes.photos.length > 0
+      ? [
+          {
+            id: "edited_all",
+            name: "Edited Photos",
+            count: editedRes.photos.length,
+          },
+        ]
+      : []),
+    ...rawRes.categories,
+  ];
+
+  return {
+    categories: combinedCategories,
+    photos: combinedPhotos,
+  };
 }
 
 export async function updateAdminGalleryCoverServer(

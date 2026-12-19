@@ -321,6 +321,13 @@ function ClientGalleryPage() {
   const [unlockedPin, setUnlockedPin] = useState<string | undefined>(undefined);
   const [pinLoading, setPinLoading] = useState(false);
 
+  const [activeCollection, setActiveCollection] = useState<
+    "edited" | "all" | "favorites"
+  >(() =>
+    initialData.status === "ok" && initialData.meta.has_edited_photos
+      ? "edited"
+      : "all",
+  );
   const [activeCategoryId, setActiveCategoryId] = useState<string>("all");
   const [sortOrder, setSortOrder] = useState<GallerySortOrder>("name_asc");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -472,9 +479,37 @@ function ClientGalleryPage() {
 
   const currentMeta =
     galleryState.status === "ok" ? galleryState.meta : undefined;
+  const hasAllPhotos = Boolean(currentMeta?.has_all_photos);
+  const hasEditedPhotos = Boolean(currentMeta?.has_edited_photos);
+  const isEditedOnlyMode = hasEditedPhotos && !hasAllPhotos;
+  const isBothMode = hasEditedPhotos && hasAllPhotos;
+  const showSelectionUi = !isGuestView && !isEditedOnlyMode;
+
   const maxLimit = currentMeta?.max_selection_limit ?? 0;
   const isLocked = Boolean(currentMeta?.selection_locked);
-  const canEditSelection = !isGuestView && !isLocked;
+  const canEditSelection = showSelectionUi && !isLocked;
+  const isViewingEditedInBothMode = isBothMode && activeCollection === "edited";
+  const canEditCardButtons = canEditSelection && !isViewingEditedInBothMode;
+
+  useEffect(() => {
+    if (galleryState.status !== "ok") return;
+    setActiveCollection(galleryState.meta.has_edited_photos ? "edited" : "all");
+    setActiveCategoryId("all");
+
+    const lockedData = galleryState.lockedSelection;
+    if (
+      galleryState.meta.selection_locked &&
+      lockedData &&
+      lockedData.selectedIds.length > 0
+    ) {
+      setFavoriteIds(lockedData.selectedIds);
+      setCoverPhotoIds(lockedData.coverPhotoIds);
+      setPhotoNotes(lockedData.photoNotes);
+      if (lockedData.clientNote) {
+        setClientNote(lockedData.clientNote);
+      }
+    }
+  }, [galleryState]);
 
   const toggleFavorite = useCallback(
     (photoId: string) => {
@@ -590,17 +625,45 @@ function ClientGalleryPage() {
       : "weddings";
   const isCocoon = brand === "cocoon";
 
-  const photos = galleryState.status === "ok" ? galleryState.photos : [];
+  const allPhotos = galleryState.status === "ok" ? galleryState.photos : [];
   const categories =
     galleryState.status === "ok" ? galleryState.categories : [];
+  const editedPhotos =
+    galleryState.status === "ok" ? galleryState.editedPhotos : [];
+  const totalGalleryPhotoCount = isEditedOnlyMode
+    ? editedPhotos.length
+    : isBothMode
+      ? editedPhotos.length + allPhotos.length
+      : allPhotos.length;
 
   const filteredPhotos = useMemo(() => {
-    if (activeCategoryId === "all") return photos;
-    if (activeCategoryId === "favorites") {
-      return photos.filter((p) => favoriteIds.includes(p.id));
+    if (isEditedOnlyMode) {
+      return editedPhotos;
     }
-    return photos.filter((p) => p.categoryId === activeCategoryId);
-  }, [photos, activeCategoryId, favoriteIds]);
+    if (isBothMode) {
+      if (activeCollection === "edited") {
+        return editedPhotos;
+      }
+      if (activeCollection === "favorites") {
+        return allPhotos.filter((p) => favoriteIds.includes(p.id));
+      }
+      if (activeCategoryId === "all") return allPhotos;
+      return allPhotos.filter((p) => p.categoryId === activeCategoryId);
+    }
+    if (activeCategoryId === "all") return allPhotos;
+    if (activeCategoryId === "favorites") {
+      return allPhotos.filter((p) => favoriteIds.includes(p.id));
+    }
+    return allPhotos.filter((p) => p.categoryId === activeCategoryId);
+  }, [
+    isEditedOnlyMode,
+    isBothMode,
+    activeCollection,
+    activeCategoryId,
+    allPhotos,
+    editedPhotos,
+    favoriteIds,
+  ]);
 
   const visiblePhotos = useMemo(
     () => sortGalleryPhotos(filteredPhotos, sortOrder),
@@ -608,8 +671,8 @@ function ClientGalleryPage() {
   );
 
   const favoritePhotos = useMemo(
-    () => photos.filter((p) => favoriteIds.includes(p.id)),
-    [photos, favoriteIds],
+    () => allPhotos.filter((p) => favoriteIds.includes(p.id)),
+    [allPhotos, favoriteIds],
   );
 
   const activeLightboxPhoto: DriveGalleryPhoto | null =
@@ -698,6 +761,7 @@ function ClientGalleryPage() {
         e.preventDefault();
         setIsSlideshowPlaying((p) => !p);
       } else if (
+        canEditCardButtons &&
         (e.key === "f" || e.key === "F") &&
         visiblePhotos[lightboxIndex]
       ) {
@@ -710,6 +774,7 @@ function ClientGalleryPage() {
     lightboxIndex,
     lightboxDownloadMenuOpen,
     isShareOpen,
+    canEditCardButtons,
     goToNextPhoto,
     goToPrevPhoto,
     visiblePhotos,
@@ -1101,10 +1166,11 @@ function ClientGalleryPage() {
 
   /* ---------- Unlocked Client Gallery ---------- */
   const { meta } = galleryState;
+  const heroCandidatePool = [...editedPhotos, ...allPhotos];
   const coverPhoto =
     (meta.cover_photo_id
-      ? photos.find((p) => p.id === meta.cover_photo_id)
-      : undefined) ?? photos[0];
+      ? heroCandidatePool.find((p) => p.id === meta.cover_photo_id)
+      : undefined) ?? heroCandidatePool[0];
   const heroSrc = coverPhoto
     ? coverPhoto.lightboxUrl
     : meta.cover_photo_id
@@ -1187,22 +1253,31 @@ function ClientGalleryPage() {
               <span className="rounded-full bg-white/90 px-3.5 py-1.5 text-[11px] font-semibold text-[#3f5246] shadow-sm backdrop-blur-md">
                 Guest View
               </span>
-            ) : (
+            ) : showSelectionUi ? (
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(true)}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-[11px] font-semibold text-[#2c3530] shadow-sm backdrop-blur-md transition-transform hover:scale-[1.02] sm:gap-2 sm:px-4 sm:py-2 sm:text-xs"
               >
-                <Heart
-                  className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${
-                    favoritePhotos.length > 0
-                      ? "fill-rose-500 text-rose-500"
-                      : "text-[#3f5246]"
-                  }`}
-                />
-                <span>Selection ({selectionCounterLabel})</span>
+                {meta.selection_locked ? (
+                  <>
+                    <Lock className="h-3.5 w-3.5 text-amber-700 sm:h-4 sm:w-4" />
+                    <span>Selection Locked ({favoritePhotos.length})</span>
+                  </>
+                ) : (
+                  <>
+                    <Heart
+                      className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${
+                        favoritePhotos.length > 0
+                          ? "fill-rose-500 text-rose-500"
+                          : "text-[#3f5246]"
+                      }`}
+                    />
+                    <span>Selection ({selectionCounterLabel})</span>
+                  </>
+                )}
               </button>
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -1220,7 +1295,7 @@ function ClientGalleryPage() {
               </span>
             )}
             <span className="rounded-full border border-white/25 bg-black/25 px-2.5 py-0.5 backdrop-blur-sm sm:px-3 sm:py-1">
-              <CountUpNumber end={photos.length} /> Photos
+              <CountUpNumber end={totalGalleryPhotoCount} /> Photos
             </span>
           </div>
 
@@ -1261,33 +1336,79 @@ function ClientGalleryPage() {
             : "border-[#435648]/10 bg-[#f6f7f5]/94"
         }`}
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-8 sm:py-3">
-          {/* Left: Event Category Sliding-Pill Tabs */}
-          <SlidingPillTabs
-            tabs={[
-              { id: "all", label: `All Photos (${photos.length})` },
-              ...categories.map((cat) => ({
-                id: cat.id,
-                label: `${cat.name} (${cat.count})`,
-              })),
-              ...(!isGuestView && favoritePhotos.length > 0
-                ? [
-                    {
-                      id: "favorites",
-                      label: `♥ Selected Only (${favoritePhotos.length})`,
-                      accent: "rose" as const,
-                    } satisfies SlidingTabItem,
-                  ]
-                : []),
-            ]}
-            activeId={activeCategoryId}
-            onChange={(id) => setActiveCategoryId(id)}
-            className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto sm:gap-2"
-          />
+        <div
+          className={`mx-auto flex max-w-7xl items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-8 sm:py-3 ${
+            isEditedOnlyMode ? "justify-end" : "justify-between"
+          }`}
+        >
+          {/* Left: Event / Collection Sliding-Pill Tabs (Hidden in Case 1: Edited-Only) */}
+          {!isEditedOnlyMode && (
+            <SlidingPillTabs
+              tabs={
+                isBothMode
+                  ? [
+                      {
+                        id: "edited",
+                        label: `Edited Photos (${editedPhotos.length})`,
+                      },
+                      {
+                        id: "all",
+                        label: `All Photos (${allPhotos.length})`,
+                      },
+                      ...(showSelectionUi && favoritePhotos.length > 0
+                        ? [
+                            {
+                              id: "favorites",
+                              label: `${
+                                meta.selection_locked ? "🔒" : "♥"
+                              } Selected Photos (${favoritePhotos.length})`,
+                              accent: "rose" as const,
+                            } satisfies SlidingTabItem,
+                          ]
+                        : []),
+                    ]
+                  : [
+                      { id: "all", label: `All Photos (${allPhotos.length})` },
+                      ...categories.map((cat) => ({
+                        id: cat.id,
+                        label: `${cat.name} (${cat.count})`,
+                      })),
+                      ...(showSelectionUi && favoritePhotos.length > 0
+                        ? [
+                            {
+                              id: "favorites",
+                              label: `${
+                                meta.selection_locked ? "🔒" : "♥"
+                              } Selected Only (${favoritePhotos.length})`,
+                              accent: "rose" as const,
+                            } satisfies SlidingTabItem,
+                          ]
+                        : []),
+                    ]
+              }
+              activeId={isBothMode ? activeCollection : activeCategoryId}
+              onChange={(id) => {
+                if (isBothMode) {
+                  setActiveCollection(id as "edited" | "all" | "favorites");
+                  if (id === "all") setActiveCategoryId("all");
+                } else {
+                  setActiveCategoryId(id);
+                }
+              }}
+              className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto sm:gap-2"
+            />
+          )}
 
-          {/* Right: Sort, Slideshow, Deadline Pill & Selection Trigger */}
+          {/* Right: Locked Badge, Sort, Slideshow, Deadline Pill & Selection Trigger */}
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {!isGuestView && !meta.selection_locked && formattedDeadline && (
+            {showSelectionUi && meta.selection_locked && (
+              <span className="hidden items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-900 md:inline-flex">
+                <Lock className="h-3 w-3" />
+                Selection Locked
+              </span>
+            )}
+
+            {showSelectionUi && !meta.selection_locked && formattedDeadline && (
               <span className="hidden items-center gap-1.5 rounded-full border border-[#c5b49b]/60 bg-white px-3 py-1.5 text-[11px] font-medium text-[#5f7367] lg:inline-flex">
                 <CalendarClock className="h-3.5 w-3.5 text-[#3f5246]" />
                 Selection Due: {formattedDeadline}
@@ -1327,24 +1448,68 @@ function ClientGalleryPage() {
               </button>
             )}
 
-            {!isGuestView && (
+            {showSelectionUi && (
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(true)}
                 className="hidden cursor-pointer items-center gap-1.5 rounded-full bg-[#3f5246] px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition-transform hover:scale-[1.02] sm:inline-flex"
               >
-                <Heart
-                  className={`h-3.5 w-3.5 ${
-                    favoritePhotos.length > 0
-                      ? "fill-rose-400 text-rose-400"
-                      : ""
-                  }`}
-                />
-                <span>Selection ({selectionCounterLabel})</span>
+                {meta.selection_locked ? (
+                  <>
+                    <Lock className="h-3.5 w-3.5 text-amber-300" />
+                    <span>Selected ({favoritePhotos.length})</span>
+                  </>
+                ) : (
+                  <>
+                    <Heart
+                      className={`h-3.5 w-3.5 ${
+                        favoritePhotos.length > 0
+                          ? "fill-rose-400 text-rose-400"
+                          : ""
+                      }`}
+                    />
+                    <span>Selection ({selectionCounterLabel})</span>
+                  </>
+                )}
               </button>
             )}
           </div>
         </div>
+
+        {/* Sub-folder Ceremony Pills in Case 3 when viewing All Photos */}
+        {isBothMode &&
+          activeCollection === "all" &&
+          categories.length > 0 && (
+            <div className="border-t border-[#3f5246]/8 bg-white/50">
+              <div className="no-scrollbar mx-auto flex max-w-7xl items-center gap-1.5 overflow-x-auto px-3 py-2 sm:px-8">
+                <button
+                  type="button"
+                  onClick={() => setActiveCategoryId("all")}
+                  className={`shrink-0 cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                    activeCategoryId === "all"
+                      ? "bg-[#3f5246] text-white"
+                      : "bg-[#eef2ef] text-[#5f7367] hover:text-[#2c3530]"
+                  }`}
+                >
+                  All Ceremonies ({allPhotos.length})
+                </button>
+                {categories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveCategoryId(cat.id)}
+                    className={`shrink-0 cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                      activeCategoryId === cat.id
+                        ? "bg-[#3f5246] text-white"
+                        : "bg-[#eef2ef] text-[#5f7367] hover:text-[#2c3530]"
+                    }`}
+                  >
+                    {cat.name} ({cat.count})
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
       </nav>
 
       {/* Masonry Photo Grid */}
@@ -1352,17 +1517,57 @@ function ClientGalleryPage() {
         id="gallery-grid"
         className="mx-auto max-w-7xl px-3 py-8 sm:px-8 sm:py-12"
       >
+        {showSelectionUi && meta.selection_locked && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/80 px-4 py-3 text-xs text-[#2c3530]">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
+                <Lock className="h-3 w-3" />
+                Selection Locked
+              </span>
+              <span className="text-[#2c3530]/80">
+                Read-only view · {favoritePhotos.length} selected photo
+                {favoritePhotos.length === 1 ? "" : "s"} submitted. Contact our
+                studio if you need any changes.
+              </span>
+            </div>
+            {favoritePhotos.length > 0 &&
+              (isBothMode
+                ? activeCollection !== "favorites"
+                : activeCategoryId !== "favorites") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isBothMode) {
+                      setActiveCollection("favorites");
+                    } else {
+                      setActiveCategoryId("favorites");
+                    }
+                  }}
+                  className="cursor-pointer rounded-full bg-[#3f5246] px-3.5 py-1.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+                >
+                  View Selected Photos ({favoritePhotos.length}) →
+                </button>
+              )}
+          </div>
+        )}
+
         {visiblePhotos.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-[#3f5246]/25 bg-white px-6 py-20 text-center">
             <ImageIcon className="mx-auto h-10 w-10 text-[#5f7367]/60" />
             <h2 className="mt-4 font-display text-xl font-semibold">
-              {activeCategoryId === "favorites"
+              {(isBothMode
+                ? activeCollection === "favorites"
+                : activeCategoryId === "favorites")
                 ? "No shortlisted photos yet"
                 : "No photos found in this folder"}
             </h2>
             <p className="mt-2 text-sm text-[#2c3530]/65">
-              {activeCategoryId === "favorites"
-                ? "Tap the heart button on any photo to add it to your album selection."
+              {(isBothMode
+                ? activeCollection === "favorites"
+                : activeCategoryId === "favorites")
+                ? meta.selection_locked
+                  ? "This selection has been locked by the studio."
+                  : "Tap the heart button on any photo to add it to your album selection."
                 : "Add image files to your Google Drive folder and refresh this page."}
             </p>
           </div>
@@ -1414,7 +1619,7 @@ function ClientGalleryPage() {
                   )}
 
                   {/* Top-left Status Pills (always subtly shown if tagged) */}
-                  {!isGuestView && (isCover || hasNote) && (
+                  {showSelectionUi && !isViewingEditedInBothMode && (isCover || hasNote) && (
                     <div className="pointer-events-none absolute left-2 top-2 z-10 flex items-center gap-1">
                       {isCover && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/95 px-2 py-0.5 text-[10px] font-semibold text-[#2c3530] shadow-xs">
@@ -1431,16 +1636,21 @@ function ClientGalleryPage() {
                   )}
 
                   {/* Desktop Floating Glassmorphic Action Bar */}
+                  {(canEditCardButtons || meta.allow_downloads) && (
                   <div
                     className={`pointer-events-none absolute right-2 top-2 hidden items-center gap-1 rounded-full bg-black/50 p-1 backdrop-blur-md transition-all duration-200 sm:flex ${
                       isMenuOpen ? "z-40" : "z-10"
                     } ${
-                      isFav || isCover || hasNote || isMenuOpen || isDownloading
+                      (showSelectionUi &&
+                        !isViewingEditedInBothMode &&
+                        (isFav || isCover || hasNote)) ||
+                      isMenuOpen ||
+                      isDownloading
                         ? "opacity-100"
                         : "opacity-0 group-hover:opacity-100"
                     }`}
                   >
-                    {canEditSelection && (
+                    {canEditCardButtons && (
                       <>
                         <button
                           type="button"
@@ -1543,15 +1753,16 @@ function ClientGalleryPage() {
                       </div>
                     )}
                   </div>
+                  )}
 
                   {/* Mobile Compact Bottom-Right Pill Strip (does not cover faces) */}
-                  {(canEditSelection || meta.allow_downloads) && (
+                  {(canEditCardButtons || meta.allow_downloads) && (
                     <div
                       className={`pointer-events-auto absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-black/55 p-1 backdrop-blur-md sm:hidden ${
                         isMenuOpen ? "z-40" : "z-10"
                       }`}
                     >
-                      {canEditSelection && (
+                      {canEditCardButtons && (
                         <>
                           <button
                             type="button"
@@ -1652,16 +1863,16 @@ function ClientGalleryPage() {
       {/* Subtle Bottom Instructions & Selection Status Above Footer */}
       <div className="mx-auto max-w-2xl px-6 pb-8 text-center">
         <p className="text-xs leading-relaxed text-[#5f7367] sm:text-sm">
-          {isGuestView
-            ? "Browse moments by ceremony, switch sort order, or launch the full-screen slideshow to relive the celebration."
+          {isGuestView || isEditedOnlyMode
+            ? "Browse the gallery, switch sort order, download your favourite frames, or launch the full-screen slideshow to relive the celebration."
             : meta.selection_locked
-              ? "Contact our studio if you wish to unlock or add additional frames to your album selection."
+              ? "Your selection is locked in read-only mode. Contact our studio if you wish to unlock or add additional frames to your album selection."
               : "Tap the heart icon on your favourite frames to shortlist photos, mark album covers with a star, and submit your completed selection from the Selection drawer."}
         </p>
-        {!isGuestView && meta.selection_locked && (
+        {showSelectionUi && meta.selection_locked && (
           <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#c5b49b]/60 bg-[#eef2ef] px-3.5 py-1 text-[11px] font-semibold text-[#3f5246]">
-            <Check className="h-3 w-3" />
-            Selection Submitted
+            <Lock className="h-3 w-3" />
+            Selection Locked (Read-Only)
           </div>
         )}
       </div>
@@ -1669,7 +1880,7 @@ function ClientGalleryPage() {
       {/* Studio Footer */}
       <footer
         className={`border-t px-6 pt-10 text-center text-xs ${
-          !isGuestView && favoritePhotos.length > 0 ? "pb-32" : "pb-14"
+          showSelectionUi && favoritePhotos.length > 0 ? "pb-32" : "pb-14"
         } ${
           isCocoon
             ? "border-[#3f5246]/10 bg-[#faf8f5] text-[#5f7367]"
@@ -1695,14 +1906,18 @@ function ClientGalleryPage() {
       </footer>
 
       {/* Floating Bottom Selection Bar */}
-      {!isGuestView && (favoritePhotos.length > 0 || !meta.selection_locked) && favoritePhotos.length > 0 && (
+      {showSelectionUi && favoritePhotos.length > 0 && (
         <div className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4">
           <button
             type="button"
             onClick={() => setIsDrawerOpen(true)}
             className="inline-flex cursor-pointer items-center gap-3 rounded-full border border-white/20 bg-[#3f5246] px-5 py-3 text-sm font-semibold text-white shadow-2xl shadow-[#3f5246]/35 transition-transform hover:scale-[1.02]"
           >
-            <Heart className="h-4 w-4 fill-rose-400 text-rose-400" />
+            {meta.selection_locked ? (
+              <Lock className="h-4 w-4 text-amber-300" />
+            ) : (
+              <Heart className="h-4 w-4 fill-rose-400 text-rose-400" />
+            )}
             <span>Selected ({selectionCounterLabel})</span>
             <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs">
               {meta.selection_locked ? "View Shortlist →" : "Review & Complete →"}
@@ -1749,7 +1964,7 @@ function ClientGalleryPage() {
             </div>
 
             <div className="relative z-50 flex flex-wrap items-center gap-1.5 overflow-visible sm:gap-2">
-              {canEditSelection && (
+              {canEditCardButtons && (
                 <>
                   <button
                     type="button"
@@ -2016,7 +2231,7 @@ function ClientGalleryPage() {
           </div>
 
           {/* Inline Per-Photo Note Bar */}
-          {canEditSelection &&
+          {canEditCardButtons &&
             (lightboxNoteOpen || Boolean(photoNotes[activeLightboxPhoto.id])) && (
               <div className="mx-auto mb-4 w-full max-w-xl px-4">
                 <div className="flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-3.5 py-2 backdrop-blur-md">
@@ -2048,7 +2263,7 @@ function ClientGalleryPage() {
       )}
 
       {/* Selection Drawer & Auto-Lock Submit */}
-      {!isGuestView && isDrawerOpen && (
+      {showSelectionUi && isDrawerOpen && (
         <div
           role="dialog"
           aria-modal="true"
@@ -2175,7 +2390,7 @@ function ClientGalleryPage() {
                     })}
                   </ul>
 
-                  {canEditSelection && (
+                  {canEditSelection ? (
                     <div>
                       <label
                         htmlFor="studio-client-note"
@@ -2202,6 +2417,15 @@ function ClientGalleryPage() {
                         className="mt-1.5 w-full rounded-2xl border border-[#3f5246]/15 bg-white p-3 text-xs text-[#2c3530] outline-none focus:border-[#3f5246]"
                       />
                     </div>
+                  ) : (
+                    clientNote.trim() && (
+                      <div className="rounded-2xl border border-[#3f5246]/12 bg-white p-3 text-xs text-[#2c3530]">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                          Studio Note
+                        </div>
+                        <p className="mt-1 text-[#2c3530]/85">{clientNote}</p>
+                      </div>
+                    )
                   )}
                 </div>
               )}
