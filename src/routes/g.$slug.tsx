@@ -1337,8 +1337,10 @@ function ClientGalleryPage() {
         }`}
       >
         <div
-          className={`mx-auto flex max-w-7xl items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-8 sm:py-3 ${
-            isEditedOnlyMode ? "justify-end" : "justify-between"
+          className={`mx-auto flex max-w-7xl px-3 py-2.5 sm:px-8 sm:py-3 ${
+            isEditedOnlyMode
+              ? "flex-row items-center justify-end gap-2 sm:gap-3"
+              : "flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3"
           }`}
         >
           {/* Left: Event / Collection Sliding-Pill Tabs (Hidden in Case 1: Edited-Only) */}
@@ -1395,84 +1397,97 @@ function ClientGalleryPage() {
                   setActiveCategoryId(id);
                 }
               }}
-              className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto sm:gap-2"
+              className="no-scrollbar flex w-full min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap md:flex-1 sm:gap-2"
             />
           )}
 
           {/* Right: Locked Badge, Sort, Slideshow, Deadline Pill & Selection Trigger */}
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {showSelectionUi && meta.selection_locked && (
-              <span className="hidden items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-900 md:inline-flex">
-                <Lock className="h-3 w-3" />
-                Selection Locked
-              </span>
-            )}
+          <div
+            className={`flex items-center justify-between gap-2 md:w-auto md:shrink-0 md:flex-wrap md:justify-end ${
+              isEditedOnlyMode
+                ? "w-auto"
+                : "w-full border-t border-[#3f5246]/8 pt-2 md:border-t-0 md:pt-0"
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              {showSelectionUi && meta.selection_locked && (
+                <span className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 sm:px-3">
+                  <Lock className="h-3 w-3 shrink-0" />
+                  <span>Selection Locked</span>
+                </span>
+              )}
 
-            {showSelectionUi && !meta.selection_locked && formattedDeadline && (
-              <span className="hidden items-center gap-1.5 rounded-full border border-[#c5b49b]/60 bg-white px-3 py-1.5 text-[11px] font-medium text-[#5f7367] lg:inline-flex">
-                <CalendarClock className="h-3.5 w-3.5 text-[#3f5246]" />
-                Selection Due: {formattedDeadline}
-              </span>
-            )}
+              {showSelectionUi && !meta.selection_locked && formattedDeadline && (
+                <span className="hidden items-center gap-1.5 rounded-full border border-[#c5b49b]/60 bg-white px-3 py-1.5 text-[11px] font-medium text-[#5f7367] lg:inline-flex">
+                  <CalendarClock className="h-3.5 w-3.5 text-[#3f5246]" />
+                  Selection Due: {formattedDeadline}
+                </span>
+              )}
 
-            <div className="relative inline-flex shrink-0 items-center gap-1 rounded-full border border-[#3f5246]/18 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#2c3530] sm:gap-1.5 sm:px-3">
-              <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-[#5f7367]" />
-              <span className="hidden sm:inline">{SORT_LABELS[sortOrder]}</span>
-              <ChevronDown className="h-3 w-3 shrink-0 text-[#5f7367]" />
-              <select
-                aria-label="Sort photos"
-                value={sortOrder}
-                onChange={(e) =>
-                  setSortOrder(normalizeSortOrder(e.target.value))
-                }
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              >
-                <option value="name_asc">Name A–Z</option>
-                <option value="name_desc">Name Z–A</option>
-                <option value="newest">Newest First</option>
-                <option value="oldest">Oldest First</option>
-              </select>
+              <div className="relative inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#3f5246]/18 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#2c3530] sm:gap-1.5 sm:px-3">
+                <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-[#5f7367]" />
+                <span className="hidden sm:inline">
+                  {SORT_LABELS[sortOrder]}
+                </span>
+                <ChevronDown className="h-3 w-3 shrink-0 text-[#5f7367]" />
+                <select
+                  aria-label="Sort photos"
+                  value={sortOrder}
+                  onChange={(e) =>
+                    setSortOrder(normalizeSortOrder(e.target.value))
+                  }
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                >
+                  <option value="name_asc">Name A–Z</option>
+                  <option value="name_desc">Name Z–A</option>
+                  <option value="newest">Newest First</option>
+                  <option value="oldest">Oldest First</option>
+                </select>
+              </div>
             </div>
 
-            {visiblePhotos.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setLightboxIndex(0);
-                  setIsSlideshowPlaying(true);
-                }}
-                className="hidden cursor-pointer items-center gap-1.5 rounded-full border border-[#3f5246]/18 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef] md:inline-flex"
-              >
-                <Play className="h-3 w-3 fill-current" />
-                Play Slideshow
-              </button>
-            )}
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              {visiblePhotos.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLightboxIndex(0);
+                    setIsSlideshowPlaying(true);
+                  }}
+                  className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#3f5246]/18 bg-white px-3 py-1.5 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef] sm:px-3.5"
+                >
+                  <Play className="h-3 w-3 shrink-0 fill-current" />
+                  <span className="md:hidden">Slideshow</span>
+                  <span className="hidden md:inline">Play Slideshow</span>
+                </button>
+              )}
 
-            {showSelectionUi && (
-              <button
-                type="button"
-                onClick={() => setIsDrawerOpen(true)}
-                className="hidden cursor-pointer items-center gap-1.5 rounded-full bg-[#3f5246] px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition-transform hover:scale-[1.02] sm:inline-flex"
-              >
-                {meta.selection_locked ? (
-                  <>
-                    <Lock className="h-3.5 w-3.5 text-amber-300" />
-                    <span>Selected ({favoritePhotos.length})</span>
-                  </>
-                ) : (
-                  <>
-                    <Heart
-                      className={`h-3.5 w-3.5 ${
-                        favoritePhotos.length > 0
-                          ? "fill-rose-400 text-rose-400"
-                          : ""
-                      }`}
-                    />
-                    <span>Selection ({selectionCounterLabel})</span>
-                  </>
-                )}
-              </button>
-            )}
+              {showSelectionUi && (
+                <button
+                  type="button"
+                  onClick={() => setIsDrawerOpen(true)}
+                  className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[#3f5246] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-transform hover:scale-[1.02] sm:px-4"
+                >
+                  {meta.selection_locked ? (
+                    <>
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                      <span>Selected ({favoritePhotos.length})</span>
+                    </>
+                  ) : (
+                    <>
+                      <Heart
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          favoritePhotos.length > 0
+                            ? "fill-rose-400 text-rose-400"
+                            : ""
+                        }`}
+                      />
+                      <span>Selected ({selectionCounterLabel})</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

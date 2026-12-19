@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Lock } from "lucide-react";
+import { Lock, Play } from "lucide-react";
 import {
   CountUpNumber,
   KineticHeading,
@@ -168,7 +168,9 @@ function useCounters<K extends string>(keys: readonly K[]) {
   );
   const set = (k: K, patch: Partial<Counter>) =>
     setState((s) => ({ ...s, [k]: { ...s[k], ...patch } }));
-  return { state, set };
+  const reset = () =>
+    setState(Object.fromEntries(keys.map((k) => [k, initial()])) as Record<K, Counter>);
+  return { state, set, reset };
 }
 
 /* ---------- Nav ---------- */
@@ -1114,6 +1116,39 @@ export function Builder() {
     );
   };
 
+  const handleClearAll = () => {
+    const initEvent = () => Object.fromEntries(CORE_KEYS.map((k) => [k, initial()]));
+    setEventState({
+      Wedding: initEvent(),
+      Engagement: initEvent(),
+      "Reception (4 hrs)": initEvent(),
+      "Wedding Eve": initEvent(),
+      Haldi: initEvent(),
+      Mehendi: initEvent(),
+      "Pre-Wedding": initEvent(),
+      "Post-Wedding": initEvent(),
+    });
+    setEventVideos({
+      Wedding: 0,
+      Engagement: 0,
+      "Reception (4 hrs)": 0,
+      "Wedding Eve": 0,
+      Haldi: 0,
+      Mehendi: 0,
+      "Pre-Wedding": 0,
+      "Post-Wedding": 0,
+    });
+    setEventDrones({
+      Wedding: 0,
+      Engagement: 0,
+      "Pre-Wedding": 0,
+      "Post-Wedding": 0,
+    });
+    deliv.reset();
+    addon.reset();
+    setIsQuoteCalculated(false);
+  };
+
   const setEventService = (evt: string, key: string, patch: Partial<Counter>) => {
     setEventState((s) => ({
       ...s,
@@ -1746,9 +1781,20 @@ Estimated Total: ${formattedTotal}`;
           <div className="lg:col-span-4">
             <div className="sticky top-24 space-y-6">
               <div className="rounded-3xl border border-[color:var(--olive)]/12 bg-white p-6 shadow-sm shadow-[color:var(--olive)]/5">
-                <h3 className="font-display text-lg font-semibold text-foreground border-b border-foreground/5 pb-3">
-                  Your Custom Package
-                </h3>
+                <div className="flex items-center justify-between gap-3 border-b border-foreground/5 pb-2">
+                  <h3 className="font-display text-lg font-semibold text-foreground">
+                    Your Custom Package
+                  </h3>
+                  {hasService && (
+                    <button
+                      type="button"
+                      onClick={handleClearAll}
+                      className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-medium text-foreground/55 underline decoration-foreground/25 underline-offset-4 transition-colors hover:text-[#3f5246] hover:decoration-[#3f5246]"
+                    >
+                      Clear All
+                    </button>
+                  )}
+                </div>
 
                 {!hasService ? (
                   <p className="mt-4 text-sm text-foreground/50 italic">
@@ -2336,6 +2382,125 @@ export function Gallery() {
 }
 
 
+/* ---------- Wedding YouTube Video Highlights ---------- */
+export interface WeddingHighlightVideo {
+  id: string;
+  url: string;
+  title: string;
+}
+
+const WEDDING_HIGHLIGHT_VIDEOS: WeddingHighlightVideo[] = [
+  {
+    id: "yHLhcWSuEXg",
+    url: "https://youtu.be/yHLhcWSuEXg",
+    title: "Jins & Little | Wedding Highlights",
+  },
+  {
+    id: "Ftwt8Ooqq74",
+    url: "https://youtu.be/Ftwt8Ooqq74",
+    title: "Sojan & Merin | The London Love Story",
+  },
+  {
+    id: "fyGNK4WdxtA",
+    url: "https://youtu.be/fyGNK4WdxtA",
+    title: "Abi Anand & Haripriya | Wedding & Reception Highlights",
+  },
+];
+
+function WeddingVideoCard({ video }: { video: WeddingHighlightVideo }) {
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [thumbSrc, setThumbSrc] = useState(
+    `https://img.youtube.com/vi/${video.id}/maxresdefault.jpg`,
+  );
+
+  return (
+    <div className="group flex flex-col">
+      <div className="relative aspect-video w-full overflow-hidden rounded-3xl border border-[color:var(--olive)]/12 bg-black shadow-sm transition-shadow duration-300 group-hover:shadow-xl">
+        {isPlaying ? (
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0`}
+            title={video.title}
+            loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+            className="h-full w-full border-0"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setIsPlaying(true)}
+            aria-label={`Play ${video.title}`}
+            className="relative block h-full w-full cursor-pointer text-left"
+          >
+            <img
+              src={thumbSrc}
+              alt={video.title}
+              loading="lazy"
+              decoding="async"
+              onError={() => {
+                const hqUrl = `https://img.youtube.com/vi/${video.id}/hqdefault.jpg`;
+                if (thumbSrc !== hqUrl) setThumbSrc(hqUrl);
+              }}
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            />
+            <div className="absolute inset-0 bg-black/20 transition-colors duration-300 group-hover:bg-black/30" />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="grid h-14 w-14 place-items-center rounded-full bg-[#3f5246] text-white shadow-xl ring-4 ring-white/25 transition-transform duration-300 group-hover:scale-110">
+                <Play className="ml-0.5 h-6 w-6 fill-current" />
+              </span>
+            </div>
+          </button>
+        )}
+      </div>
+
+      <h3 className="mt-4 font-display text-base font-semibold leading-snug text-foreground sm:text-lg">
+        {video.title}
+      </h3>
+    </div>
+  );
+}
+
+export function WeddingVideoHighlights() {
+  return (
+    <section
+      id="films"
+      className="bg-[color:var(--olive-tint)]/35 py-24 sm:py-32"
+    >
+      <div className="mx-auto max-w-7xl px-6">
+        <KineticHeading className="mx-auto max-w-2xl text-center">
+          <span className="text-xs font-medium uppercase tracking-[0.22em] text-[color:var(--olive)]">
+            Wedding Films
+          </span>
+          <h2 className="mt-4 font-display text-4xl font-semibold sm:text-5xl">
+            Video Highlights
+          </h2>
+          <p className="mt-4 text-foreground/60">
+            Cinematic stories woven with honest vows, laughter, and celebration.
+          </p>
+        </KineticHeading>
+
+        <div className="mt-14 grid grid-cols-1 gap-8 md:grid-cols-3">
+          {WEDDING_HIGHLIGHT_VIDEOS.map((video) => (
+            <WeddingVideoCard key={video.id} video={video} />
+          ))}
+        </div>
+
+        <div className="mt-12 text-center">
+          <a
+            href="https://www.youtube.com/@the.photocrafter"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-2xl border border-[#3f5246]/25 bg-white px-7 py-3.5 text-sm font-semibold text-[#3f5246] transition-all hover:bg-[#eef2ef]"
+          >
+            Watch More Films on YouTube →
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+
 /* ---------- Reviews Marquee ---------- */
 const REVIEWS = [
   {
@@ -2882,6 +3047,7 @@ const WEDDINGS_SECTIONS = [
   { id: "packages", label: "Packages" },
   { id: "builder", label: "Custom Quote" },
   { id: "gallery", label: "Gallery" },
+  { id: "films", label: "Films" },
   { id: "reviews", label: "Reviews" },
   { id: "services", label: "Services" },
   { id: "contact", label: "Contact" },
@@ -2899,6 +3065,7 @@ function Landing() {
         <Packages />
         <Builder />
         <Gallery />
+        <WeddingVideoHighlights />
         <Reviews />
         <OtherServices />
       </main>

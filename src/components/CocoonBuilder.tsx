@@ -129,6 +129,28 @@ export function CocoonBuilder() {
   const [isCalculatorInView, setIsCalculatorInView] = useState(false);
   const calculatorRef = useRef<HTMLElement>(null);
 
+  const handleClearAll = () => {
+    setNewbornThemes(2);
+    setSessions({
+      Maternity: createInitialSession(),
+      Newborn: createInitialSession(),
+      Birthday: createInitialSession(),
+    });
+    setEvents({
+      Baptism: createInitialEvent(),
+      "Holy Communion": createInitialEvent(),
+    });
+    setSharedDeliverables({ album: 0 });
+    setAddons({
+      extraFrame: 0,
+      miniBook: 0,
+      wallCalendar: 0,
+      usb: 0,
+      fullVideo: 0,
+    });
+    setIsQuoteCalculated(false);
+  };
+
   useEffect(() => {
     const el = calculatorRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -890,13 +912,24 @@ Estimated Total: ₹${total.toLocaleString("en-IN")}`;
           <div id="cocoon-summary-card" className="scroll-mt-24 lg:col-span-4">
             <div className="sticky top-24 space-y-6">
               <div className="rounded-2xl border border-[#3f5246]/12 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-6">
-                <div className="border-b border-[#3f5246]/10 pb-3">
-                  <h3 className="font-display text-lg font-semibold text-[#2c3530]">
-                    Your Custom Package
-                  </h3>
-                  <p className="mt-0.5 text-xs font-medium text-[#5f7367]">
-                    {itemCountLabel}
-                  </p>
+                <div className="flex items-center justify-between gap-3 border-b border-[#3f5246]/10 pb-2.5">
+                  <div>
+                    <h3 className="font-display text-lg font-semibold text-[#2c3530]">
+                      Your Custom Package
+                    </h3>
+                    <p className="mt-0.5 text-xs font-medium text-[#5f7367]">
+                      {itemCountLabel}
+                    </p>
+                  </div>
+                  {hasService && (
+                    <button
+                      type="button"
+                      onClick={handleClearAll}
+                      className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-medium text-[#5f7367] underline decoration-[#5f7367]/30 underline-offset-4 transition-colors hover:text-[#3f5246] hover:decoration-[#3f5246]"
+                    >
+                      Clear All
+                    </button>
+                  )}
                 </div>
 
                 {!hasService ? (

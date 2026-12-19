@@ -391,7 +391,7 @@ export function SlidingPillTabs({
             }}
             type="button"
             onClick={() => onChange(tab.id)}
-            className={`relative z-10 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-200 sm:px-4 sm:py-2 sm:text-sm ${
+            className={`relative z-10 inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-200 sm:min-h-[38px] sm:px-4 sm:py-2 sm:text-sm ${
               isActive
                 ? "text-white"
                 : isRose
