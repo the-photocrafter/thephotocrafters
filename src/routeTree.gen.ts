@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CocoonRouteImport } from './routes/cocoon'
-import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as PackagesRouteImport } from './routes/packages'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminGalleriesRouteImport } from './routes/admin.galleries'
@@ -19,6 +18,9 @@ import { Route as ApiSyncReviewsRouteImport } from './routes/api.sync-reviews'
 import { Route as BlogIndexRouteImport } from './routes/blog/index'
 import { Route as BlogPostSlugRouteImport } from './routes/blog/$postSlug'
 import { Route as GSlugRouteImport } from './routes/g.$slug'
+import { Route as GalleryIndexRouteImport } from './routes/gallery/index'
+import { Route as GallerySlugRouteImport } from './routes/gallery/$slug'
+import { Route as GallerySlugRegisterRouteImport } from './routes/gallery/$slug_.register'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,11 +30,6 @@ const IndexRoute = IndexRouteImport.update({
 const CocoonRoute = CocoonRouteImport.update({
   id: '/cocoon',
   path: '/cocoon',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const GalleryRoute = GalleryRouteImport.update({
-  id: '/gallery',
-  path: '/gallery',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PackagesRoute = PackagesRouteImport.update({
@@ -70,94 +67,123 @@ const GSlugRoute = GSlugRouteImport.update({
   path: '/g/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GalleryIndexRoute = GalleryIndexRouteImport.update({
+  id: '/gallery/',
+  path: '/gallery/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GallerySlugRoute = GallerySlugRouteImport.update({
+  id: '/gallery/$slug',
+  path: '/gallery/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GallerySlugRegisterRoute = GallerySlugRegisterRouteImport.update({
+  id: '/gallery/$slug_/register',
+  path: '/gallery/$slug/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/cocoon': typeof CocoonRoute
-  '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
   '/admin/galleries': typeof AdminGalleriesRoute
   '/api/sync-reviews': typeof ApiSyncReviewsRoute
   '/blog/$postSlug': typeof BlogPostSlugRoute
   '/g/$slug': typeof GSlugRoute
+  '/gallery/$slug': typeof GallerySlugRoute
   '/admin/': typeof AdminIndexRoute
   '/blog/': typeof BlogIndexRoute
+  '/gallery/': typeof GalleryIndexRoute
+  '/gallery/$slug/register': typeof GallerySlugRegisterRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/cocoon': typeof CocoonRoute
-  '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
   '/admin/galleries': typeof AdminGalleriesRoute
   '/api/sync-reviews': typeof ApiSyncReviewsRoute
   '/blog/$postSlug': typeof BlogPostSlugRoute
   '/g/$slug': typeof GSlugRoute
+  '/gallery/$slug': typeof GallerySlugRoute
   '/admin': typeof AdminIndexRoute
   '/blog': typeof BlogIndexRoute
+  '/gallery': typeof GalleryIndexRoute
+  '/gallery/$slug/register': typeof GallerySlugRegisterRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/cocoon': typeof CocoonRoute
-  '/gallery': typeof GalleryRoute
   '/packages': typeof PackagesRoute
   '/admin/galleries': typeof AdminGalleriesRoute
   '/api/sync-reviews': typeof ApiSyncReviewsRoute
   '/blog/$postSlug': typeof BlogPostSlugRoute
   '/g/$slug': typeof GSlugRoute
+  '/gallery/$slug': typeof GallerySlugRoute
   '/admin/': typeof AdminIndexRoute
   '/blog/': typeof BlogIndexRoute
+  '/gallery/': typeof GalleryIndexRoute
+  '/gallery/$slug_/register': typeof GallerySlugRegisterRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/cocoon'
-    | '/gallery'
     | '/packages'
     | '/admin/galleries'
     | '/api/sync-reviews'
     | '/blog/$postSlug'
     | '/g/$slug'
+    | '/gallery/$slug'
     | '/admin/'
     | '/blog/'
+    | '/gallery/'
+    | '/gallery/$slug/register'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/cocoon'
-    | '/gallery'
     | '/packages'
     | '/admin/galleries'
     | '/api/sync-reviews'
     | '/blog/$postSlug'
     | '/g/$slug'
+    | '/gallery/$slug'
     | '/admin'
     | '/blog'
+    | '/gallery'
+    | '/gallery/$slug/register'
   id:
     | '__root__'
     | '/'
     | '/cocoon'
-    | '/gallery'
     | '/packages'
     | '/admin/galleries'
     | '/api/sync-reviews'
     | '/blog/$postSlug'
     | '/g/$slug'
+    | '/gallery/$slug'
     | '/admin/'
     | '/blog/'
+    | '/gallery/'
+    | '/gallery/$slug_/register'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CocoonRoute: typeof CocoonRoute
-  GalleryRoute: typeof GalleryRoute
   PackagesRoute: typeof PackagesRoute
   AdminGalleriesRoute: typeof AdminGalleriesRoute
   ApiSyncReviewsRoute: typeof ApiSyncReviewsRoute
   BlogPostSlugRoute: typeof BlogPostSlugRoute
   GSlugRoute: typeof GSlugRoute
+  GallerySlugRoute: typeof GallerySlugRoute
   AdminIndexRoute: typeof AdminIndexRoute
   BlogIndexRoute: typeof BlogIndexRoute
+  GalleryIndexRoute: typeof GalleryIndexRoute
+  GallerySlugRegisterRoute: typeof GallerySlugRegisterRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -174,13 +200,6 @@ declare module '@tanstack/react-router' {
       path: '/cocoon'
       fullPath: '/cocoon'
       preLoaderRoute: typeof CocoonRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/gallery': {
-      id: '/gallery'
-      path: '/gallery'
-      fullPath: '/gallery'
-      preLoaderRoute: typeof GalleryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/packages': {
@@ -232,20 +251,43 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/gallery/': {
+      id: '/gallery/'
+      path: '/gallery'
+      fullPath: '/gallery/'
+      preLoaderRoute: typeof GalleryIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gallery/$slug': {
+      id: '/gallery/$slug'
+      path: '/gallery/$slug'
+      fullPath: '/gallery/$slug'
+      preLoaderRoute: typeof GallerySlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gallery/$slug_/register': {
+      id: '/gallery/$slug_/register'
+      path: '/gallery/$slug/register'
+      fullPath: '/gallery/$slug/register'
+      preLoaderRoute: typeof GallerySlugRegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CocoonRoute: CocoonRoute,
-  GalleryRoute: GalleryRoute,
   PackagesRoute: PackagesRoute,
   AdminGalleriesRoute: AdminGalleriesRoute,
   ApiSyncReviewsRoute: ApiSyncReviewsRoute,
   BlogPostSlugRoute: BlogPostSlugRoute,
   GSlugRoute: GSlugRoute,
+  GallerySlugRoute: GallerySlugRoute,
   AdminIndexRoute: AdminIndexRoute,
   BlogIndexRoute: BlogIndexRoute,
+  GalleryIndexRoute: GalleryIndexRoute,
+  GallerySlugRegisterRoute: GallerySlugRegisterRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

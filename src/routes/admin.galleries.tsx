@@ -1,8 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bell,
   Check,
   Copy,
+  Cpu,
   Crosshair,
   Download,
   ExternalLink,
@@ -14,15 +16,20 @@ import {
   Info,
   Lock,
   LogOut,
+  Mail,
+  MessageCircle,
   MessageSquare,
   Pencil,
   Plus,
+  QrCode,
   RefreshCw,
   RotateCcw,
+  ScanFace,
   SlidersHorizontal,
   Star,
   Trash2,
   Unlock,
+  Users,
   X,
 } from "lucide-react";
 import logoAsset from "@/assets/logo.png";
@@ -30,6 +37,7 @@ import cocoonLogoAsset from "@/assets/cocoon/cocoon-logo.png";
 import {
   DEFAULT_COVER_FOCAL_POINT,
   extractDriveFolderId,
+  normalizeAiEngine,
   normalizeFocalPoint,
   normalizeSlug,
   normalizeSortOrder,
@@ -37,21 +45,36 @@ import {
   sanitizeFileSystemName,
   type AdminGallerySelectionSummary,
   type AdminGallerySummary,
+  type AdminGuestRegistrationItem,
   type DriveGalleryCategory,
   type DriveGalleryPhoto,
+  type GalleryAiEngine,
   type GalleryBrand,
   type GallerySettingsFields,
   type GallerySortOrder,
   type SelectedGalleryFile,
 } from "@/lib/galleryHelpers";
 import {
+  extractDescriptorsFromBoundingBoxes,
+  extractPhotoEmbeddingsFromBlob,
+} from "@/lib/faceAiBrowser";
+import { downloadGuestRegisterQrPng } from "@/lib/qrCodeHelper";
+import {
   createAdminGallery,
+  deleteAdminFaceIndex,
   deleteAdminGallery,
+  deleteAdminGuest,
   deleteAdminSelection,
   fetchAdminDriveOriginal,
+  fetchAdminDriveThumbnail,
+  getAdminFaceIndex,
   listAdminGalleries,
+  listAdminGalleryGuests,
   listAdminGalleryPhotos,
   listAdminGallerySelections,
+  notifyAdminGalleryGuests,
+  saveAdminFaceIndexAndMatch,
+  triggerAwsRekognitionIndex,
   updateAdminGallery,
   updateAdminGalleryCover,
   updateAdminGallerySettings,
@@ -80,7 +103,11 @@ const SUPABASE_SETUP_SQL = `create table if not exists public.client_galleries (
   selection_deadline text,
   expiry_date text,
   watermark_overlay boolean not null default false,
-  watermark_downloads boolean not null default true
+  watermark_downloads boolean not null default true,
+  ai_engine text not null default 'off' check (ai_engine in ('off', 'free', 'pro')),
+  face_index_path text,
+  face_indexed_at timestamptz,
+  live_auto_index boolean not null default false
 );
 alter table public.client_galleries
   alter column drive_folder_id drop not null,
@@ -94,8 +121,32 @@ alter table public.client_galleries
   add column if not exists selection_deadline text,
   add column if not exists expiry_date text,
   add column if not exists watermark_overlay boolean not null default false,
-  add column if not exists watermark_downloads boolean not null default true;
-alter table public.client_galleries enable row level security;`;
+  add column if not exists watermark_downloads boolean not null default true,
+  add column if not exists ai_engine text not null default 'off' check (ai_engine in ('off', 'free', 'pro')),
+  add column if not exists face_index_path text,
+  add column if not exists face_indexed_at timestamptz,
+  add column if not exists live_auto_index boolean not null default false;
+alter table public.client_galleries enable row level security;
+
+create table if not exists public.guest_registrations (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  gallery_id uuid not null references public.client_galleries(id) on delete cascade,
+  full_name text not null,
+  email text,
+  whatsapp_number text,
+  notify_email boolean not null default true,
+  notify_whatsapp boolean not null default true,
+  face_embedding jsonb,
+  matched_photo_ids jsonb not null default '[]'::jsonb,
+  email_sent_at timestamptz,
+  whatsapp_sent_at timestamptz
+);
+alter table public.guest_registrations enable row level security;
+
+insert into storage.buckets (id, name, public)
+values ('face-indexes', 'face-indexes', false)
+on conflict (id) do nothing;`;
 
 const SUPABASE_SELECTIONS_SQL = `create table if not exists public.gallery_selections (
   id uuid primary key default gen_random_uuid(),
@@ -270,9 +321,33 @@ function AdminGalleriesPage() {
   const [expiryDate, setExpiryDate] = useState("");
   const [watermarkOverlay, setWatermarkOverlay] = useState(false);
   const [watermarkDownloads, setWatermarkDownloads] = useState(true);
+  const [aiEngine, setAiEngine] = useState<GalleryAiEngine>("off");
+  const [liveAutoIndex, setLiveAutoIndex] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
+
+  // Live AI, Guest Registrations & Notifications State
+  const [guests, setGuests] = useState<AdminGuestRegistrationItem[]>([]);
+  const [expandedGuestsGalleryId, setExpandedGuestsGalleryId] = useState<
+    string | null
+  >(null);
+  const [indexingProgress, setIndexingProgress] = useState<{
+    galleryId: string;
+    done: number;
+    total: number;
+    stage: string;
+  } | null>(null);
+  const [notifyingGalleryId, setNotifyingGalleryId] = useState<string | null>(
+    null,
+  );
+  const [deletingIndexGalleryId, setDeletingIndexGalleryId] = useState<
+    string | null
+  >(null);
+  const [qrDownloadingGalleryId, setQrDownloadingGalleryId] = useState<
+    string | null
+  >(null);
+  const [deletingGuestId, setDeletingGuestId] = useState<string | null>(null);
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -397,9 +472,10 @@ function AdminGalleriesPage() {
     setListError(null);
     setSelectionsError(null);
 
-    const [galleriesRes, selectionsRes] = await Promise.allSettled([
+    const [galleriesRes, selectionsRes, guestsRes] = await Promise.allSettled([
       listAdminGalleries({ data: { password } }),
       listAdminGallerySelections({ data: { password } }),
+      listAdminGalleryGuests({ data: { password } }),
     ]);
 
     if (galleriesRes.status === "fulfilled") {
@@ -420,6 +496,10 @@ function AdminGalleriesPage() {
           ? selectionsRes.reason.message
           : "Failed to load client selections.",
       );
+    }
+
+    if (guestsRes.status === "fulfilled") {
+      setGuests(guestsRes.value);
     }
 
     setListLoading(false);
@@ -501,6 +581,8 @@ function AdminGalleriesPage() {
     setExpiryDate("");
     setWatermarkOverlay(false);
     setWatermarkDownloads(true);
+    setAiEngine("off");
+    setLiveAutoIndex(false);
     setFormError(null);
   };
 
@@ -522,6 +604,8 @@ function AdminGalleriesPage() {
     setExpiryDate(item.expiry_date ?? "");
     setWatermarkOverlay(item.watermark_overlay);
     setWatermarkDownloads(item.watermark_downloads);
+    setAiEngine(normalizeAiEngine(item.ai_engine));
+    setLiveAutoIndex(Boolean(item.live_auto_index));
     setFormError(null);
     setFormSuccess(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -562,6 +646,8 @@ function AdminGalleriesPage() {
             expiryDate: expiryDate || undefined,
             watermarkOverlay,
             watermarkDownloads,
+            aiEngine,
+            liveAutoIndex,
           },
         });
         setGalleries((prev) =>
@@ -588,6 +674,8 @@ function AdminGalleriesPage() {
             expiryDate: expiryDate || undefined,
             watermarkOverlay,
             watermarkDownloads,
+            aiEngine,
+            liveAutoIndex,
           },
         });
         setGalleries((prev) => [created, ...prev]);
@@ -665,11 +753,18 @@ function AdminGalleriesPage() {
   const handleDelete = async (id: string) => {
     setDeletingId(id);
     try {
-      await deleteAdminGallery({ data: { password: adminPassword, id } });
+      const res = await deleteAdminGallery({ data: { password: adminPassword, id } });
       setGalleries((prev) => prev.filter((g) => g.id !== id));
+      setGuests((prev) => prev.filter((guest) => guest.gallery_id !== id));
+      setSelections((prev) => prev.filter((sel) => sel.gallery_id !== id));
       setConfirmDeleteId(null);
       if (editingId === id) {
         resetForm();
+      }
+      if (res.warnings.length > 0) {
+        showToast(`Deleted gallery (${res.warnings[0]})`);
+      } else {
+        showToast("Gallery & AI index deleted (Google Drive untouched).");
       }
     } catch (err) {
       setListError(
@@ -677,6 +772,271 @@ function AdminGalleriesPage() {
       );
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleDownloadGuestQr = async (item: AdminGallerySummary) => {
+    setQrDownloadingGalleryId(item.id);
+    try {
+      await downloadGuestRegisterQrPng({
+        clientName: item.client_name,
+        slug: item.slug,
+        brand: item.brand,
+      });
+      showToast(`Downloaded Guest QR for ${item.client_name}`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to generate QR code.",
+      );
+    } finally {
+      setQrDownloadingGalleryId(null);
+    }
+  };
+
+  const handleIndexFacesAndMatch = async (
+    item: AdminGallerySummary,
+    options?: { silentIfNoNew?: boolean },
+  ) => {
+    if (item.ai_engine === "off") {
+      showToast("Set AI Engine to Free AI or Pro AI first.");
+      return;
+    }
+    if (indexingProgress) return;
+
+    setListError(null);
+    setIndexingProgress({
+      galleryId: item.id,
+      done: 0,
+      total: 0,
+      stage: "Syncing Google Drive...",
+    });
+
+    try {
+      const [photosRes, existingIndex] = await Promise.all([
+        listAdminGalleryPhotos({
+          data: {
+            password: adminPassword,
+            driveFolderInput: item.drive_folder_id ?? "",
+            editedDriveFolderInput: item.edited_drive_folder_id ?? "",
+          },
+        }),
+        getAdminFaceIndex({
+          data: { password: adminPassword, galleryId: item.id },
+        }),
+      ]);
+
+      const unindexedPhotos = photosRes.photos.filter(
+        (p) => !existingIndex?.photos?.[p.id],
+      );
+
+      if (unindexedPhotos.length === 0 && options?.silentIfNoNew) {
+        setIndexingProgress(null);
+        return;
+      }
+
+      const newPhotoEmbeddings: Record<string, number[][]> = {};
+
+      if (unindexedPhotos.length > 0) {
+        if (item.ai_engine === "pro") {
+          setIndexingProgress({
+            galleryId: item.id,
+            done: 0,
+            total: unindexedPhotos.length,
+            stage: "AWS Rekognition indexing...",
+          });
+          const rekRes = await triggerAwsRekognitionIndex({
+            data: {
+              password: adminPassword,
+              galleryId: item.id,
+              photoIds: unindexedPhotos.map((p) => p.id),
+            },
+          });
+
+          let processed = 0;
+          for (const photo of unindexedPhotos) {
+            const boxes = rekRes.faceBoxesByPhoto[photo.id] ?? [];
+            if (boxes.length > 0) {
+              try {
+                const thumbRes = await fetchAdminDriveThumbnail({
+                  data: { password: adminPassword, fileId: photo.id },
+                });
+                const blob = await thumbRes.blob();
+                newPhotoEmbeddings[photo.id] =
+                  await extractDescriptorsFromBoundingBoxes(blob, boxes);
+              } catch {
+                newPhotoEmbeddings[photo.id] = [];
+              }
+            } else {
+              newPhotoEmbeddings[photo.id] = [];
+            }
+            processed += 1;
+            setIndexingProgress({
+              galleryId: item.id,
+              done: processed,
+              total: unindexedPhotos.length,
+              stage: "Syncing AWS faces...",
+            });
+          }
+        } else {
+          let processed = 0;
+          for (const photo of unindexedPhotos) {
+            setIndexingProgress({
+              galleryId: item.id,
+              done: processed,
+              total: unindexedPhotos.length,
+              stage: `Browser AI (${processed + 1}/${unindexedPhotos.length})`,
+            });
+            try {
+              const thumbRes = await fetchAdminDriveThumbnail({
+                data: { password: adminPassword, fileId: photo.id },
+              });
+              const blob = await thumbRes.blob();
+              newPhotoEmbeddings[photo.id] =
+                await extractPhotoEmbeddingsFromBlob(blob);
+            } catch {
+              newPhotoEmbeddings[photo.id] = [];
+            }
+            processed += 1;
+          }
+        }
+      }
+
+      setIndexingProgress({
+        galleryId: item.id,
+        done: unindexedPhotos.length,
+        total: unindexedPhotos.length,
+        stage: "Matching guests...",
+      });
+
+      const saved = await saveAdminFaceIndexAndMatch({
+        data: {
+          password: adminPassword,
+          galleryId: item.id,
+          engine: item.ai_engine,
+          newPhotoEmbeddings,
+        },
+      });
+
+      setGalleries((prev) =>
+        prev.map((g) =>
+          g.id === item.id
+            ? {
+                ...g,
+                face_index_path: saved.faceIndexPath,
+                face_indexed_at: saved.faceIndexedAt,
+              }
+            : g,
+        ),
+      );
+      setGuests((prev) => [
+        ...prev.filter((guest) => guest.gallery_id !== item.id),
+        ...saved.guests,
+      ]);
+
+      showToast(
+        `Indexed ${unindexedPhotos.length} new photos (${saved.totalIndexedPhotos} total) · Matched ${saved.guests.length} guests.`,
+      );
+    } catch (err) {
+      setListError(
+        err instanceof Error ? err.message : "Failed to index faces.",
+      );
+    } finally {
+      setIndexingProgress(null);
+    }
+  };
+
+  // Optional Live Auto-Index polling for event galleries with live_auto_index = true
+  useEffect(() => {
+    if (!isAuthenticated || !adminPassword) return;
+    const liveGalleries = galleries.filter(
+      (g) => g.live_auto_index && g.ai_engine !== "off",
+    );
+    if (liveGalleries.length === 0) return;
+
+    const timer = setInterval(() => {
+      if (indexingProgress) return;
+      const target = liveGalleries[0];
+      if (target) {
+        void handleIndexFacesAndMatch(target, { silentIfNoNew: true });
+      }
+    }, 45000);
+
+    return () => clearInterval(timer);
+  }, [isAuthenticated, adminPassword, galleries, indexingProgress]);
+
+  const handleNotifyAllGuests = async (item: AdminGallerySummary) => {
+    setNotifyingGalleryId(item.id);
+    setListError(null);
+    try {
+      const res = await notifyAdminGalleryGuests({
+        data: { password: adminPassword, galleryId: item.id },
+      });
+      const updatedGuests = await listAdminGalleryGuests({
+        data: { password: adminPassword, galleryId: item.id },
+      });
+      setGuests((prev) => [
+        ...prev.filter((g) => g.gallery_id !== item.id),
+        ...updatedGuests,
+      ]);
+      const warnSuffix =
+        res.errors.length > 0 ? ` (${res.errors[0]})` : "";
+      showToast(
+        `Sent ${res.emailsSent} emails & ${res.whatsappsSent} WhatsApp alerts${warnSuffix}`,
+      );
+    } catch (err) {
+      setListError(
+        err instanceof Error ? err.message : "Failed to notify guests.",
+      );
+    } finally {
+      setNotifyingGalleryId(null);
+    }
+  };
+
+  const handleDeleteFaceIndex = async (item: AdminGallerySummary) => {
+    setDeletingIndexGalleryId(item.id);
+    setListError(null);
+    try {
+      const res = await deleteAdminFaceIndex({
+        data: { password: adminPassword, galleryId: item.id },
+      });
+      setGalleries((prev) =>
+        prev.map((g) =>
+          g.id === item.id
+            ? { ...g, face_index_path: null, face_indexed_at: null }
+            : g,
+        ),
+      );
+      setGuests((prev) =>
+        prev.map((g) =>
+          g.gallery_id === item.id ? { ...g, matched_photo_ids: [] } : g,
+        ),
+      );
+      showToast(
+        res.warnings.length > 0
+          ? `Face index cleared (${res.warnings[0]})`
+          : "Face index & guest matches cleared.",
+      );
+    } catch (err) {
+      setListError(
+        err instanceof Error ? err.message : "Failed to delete face index.",
+      );
+    } finally {
+      setDeletingIndexGalleryId(null);
+    }
+  };
+
+  const handleDeleteGuest = async (guestId: string) => {
+    setDeletingGuestId(guestId);
+    try {
+      await deleteAdminGuest({ data: { password: adminPassword, guestId } });
+      setGuests((prev) => prev.filter((g) => g.id !== guestId));
+      showToast("Guest removed.");
+    } catch (err) {
+      setListError(
+        err instanceof Error ? err.message : "Failed to remove guest.",
+      );
+    } finally {
+      setDeletingGuestId(null);
     }
   };
 
@@ -1461,6 +1821,55 @@ function AdminGalleriesPage() {
                       Lock Selection
                     </label>
                   </div>
+
+                  {/* Per-Gallery AI Engine Selector */}
+                  <div className="border-t border-[#3f5246]/10 pt-3">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                      AI Face Recognition Engine
+                    </span>
+                    <div className="mt-2 grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { id: "off", label: "Off", sub: "Standard" },
+                          { id: "free", label: "Free AI", sub: "Browser" },
+                          { id: "pro", label: "Pro AI", sub: "AWS Cloud" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setAiEngine(opt.id)}
+                          className={`cursor-pointer rounded-xl border px-2.5 py-2 text-center transition-colors ${
+                            aiEngine === opt.id
+                              ? "border-[#3f5246] bg-[#3f5246] text-white"
+                              : "border-[#3f5246]/15 bg-white text-[#2c3530] hover:bg-[#eef2ef]"
+                          }`}
+                        >
+                          <div className="text-xs font-semibold">{opt.label}</div>
+                          <div
+                            className={`text-[10px] ${
+                              aiEngine === opt.id
+                                ? "text-white/80"
+                                : "text-[#5f7367]"
+                            }`}
+                          >
+                            {opt.sub}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                    {aiEngine !== "off" && (
+                      <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-xs font-medium text-[#2c3530]">
+                        <input
+                          type="checkbox"
+                          checked={liveAutoIndex}
+                          onChange={(e) => setLiveAutoIndex(e.target.checked)}
+                          className="h-4 w-4 accent-[#3f5246]"
+                        />
+                        Enable Live Auto-Index (auto-sync new event photos)
+                      </label>
+                    )}
+                  </div>
                 </div>
 
                 {formError && (
@@ -1538,6 +1947,22 @@ function AdminGalleriesPage() {
                     const formattedDate = formatDisplayDate(item.event_date);
                     const isControlsOpen = expandedControlsId === item.id;
                     const isSavingQuick = savingSettingsId === item.id;
+                    const galleryGuests = guests.filter(
+                      (g) => g.gallery_id === item.id,
+                    );
+                    const matchedUnnotifiedCount = galleryGuests.filter((g) => {
+                      if (g.matched_photo_ids.length === 0) return false;
+                      const needsEmail =
+                        g.notify_email && Boolean(g.email) && !g.email_sent_at;
+                      const needsWa =
+                        g.notify_whatsapp &&
+                        Boolean(g.whatsapp_number) &&
+                        !g.whatsapp_sent_at;
+                      return needsEmail || needsWa;
+                    }).length;
+                    const isIndexingThis =
+                      indexingProgress?.galleryId === item.id;
+                    const isGuestsOpen = expandedGuestsGalleryId === item.id;
 
                     return (
                       <div
@@ -1600,6 +2025,34 @@ function AdminGalleriesPage() {
                                   Custom Cover
                                 </span>
                               )}
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                                  item.ai_engine === "pro"
+                                    ? "bg-[#3f5246] text-white"
+                                    : item.ai_engine === "free"
+                                      ? "bg-[#eef2ef] text-[#3f5246] ring-1 ring-[#3f5246]/25"
+                                      : "bg-slate-100 text-slate-600"
+                                }`}
+                              >
+                                <Cpu className="h-2.5 w-2.5" />
+                                {item.ai_engine === "pro"
+                                  ? "Pro AI (AWS)"
+                                  : item.ai_engine === "free"
+                                    ? "Free AI (Browser)"
+                                    : "AI Off"}
+                              </span>
+                              {item.face_indexed_at && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                                  <ScanFace className="h-2.5 w-2.5" />
+                                  Indexed
+                                </span>
+                              )}
+                              {item.live_auto_index &&
+                                item.ai_engine !== "off" && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                                    Live Auto-Index
+                                  </span>
+                                )}
                               {(selectionCountsByGallery.get(item.id) ?? 0) >
                                 0 && (
                                 <button
@@ -1658,6 +2111,126 @@ function AdminGalleriesPage() {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
+                            <div className="inline-flex items-center gap-1 rounded-xl border border-[#3f5246]/20 bg-white px-2.5 py-1.5 text-xs">
+                              <Cpu className="h-3.5 w-3.5 text-[#5f7367]" />
+                              <select
+                                aria-label={`AI engine for ${item.client_name}`}
+                                value={item.ai_engine}
+                                disabled={isSavingQuick || isIndexingThis}
+                                onChange={(e) =>
+                                  handleQuickSettingsUpdate(item.id, {
+                                    ai_engine: normalizeAiEngine(
+                                      e.target.value,
+                                    ),
+                                  })
+                                }
+                                className="cursor-pointer bg-transparent text-xs font-semibold text-[#3f5246] outline-none"
+                              >
+                                <option value="off">AI: Off</option>
+                                <option value="free">AI: Free (Browser)</option>
+                                <option value="pro">AI: Pro (AWS)</option>
+                              </select>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={qrDownloadingGalleryId === item.id}
+                              onClick={() => handleDownloadGuestQr(item)}
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#3f5246]/25 bg-white px-3 py-2 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef] disabled:opacity-50"
+                            >
+                              <QrCode className="h-3.5 w-3.5" />
+                              {qrDownloadingGalleryId === item.id
+                                ? "Generating QR..."
+                                : "Download Guest QR"}
+                            </button>
+
+                            {item.ai_engine !== "off" && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={Boolean(indexingProgress)}
+                                  onClick={() => handleIndexFacesAndMatch(item)}
+                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#3f5246] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-55"
+                                >
+                                  <ScanFace
+                                    className={`h-3.5 w-3.5 ${
+                                      isIndexingThis ? "animate-pulse" : ""
+                                    }`}
+                                  />
+                                  {isIndexingThis && indexingProgress
+                                    ? `${indexingProgress.stage}`
+                                    : "Index Faces / Match Guests"}
+                                </button>
+
+                                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#3f5246]/20 bg-white px-3 py-2 text-xs font-semibold text-[#2c3530]">
+                                  <input
+                                    type="checkbox"
+                                    checked={item.live_auto_index}
+                                    disabled={isSavingQuick}
+                                    onChange={(e) =>
+                                      handleQuickSettingsUpdate(item.id, {
+                                        live_auto_index: e.target.checked,
+                                      })
+                                    }
+                                    className="h-3.5 w-3.5 accent-[#3f5246]"
+                                  />
+                                  Live Auto-Index
+                                </label>
+                              </>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={
+                                notifyingGalleryId === item.id ||
+                                matchedUnnotifiedCount === 0
+                              }
+                              onClick={() => handleNotifyAllGuests(item)}
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                                matchedUnnotifiedCount > 0
+                                  ? "cursor-pointer bg-[#506459] text-white hover:bg-[#3f5246]"
+                                  : "cursor-not-allowed border border-[#3f5246]/15 bg-white text-[#5f7367]/60"
+                              }`}
+                            >
+                              <Bell className="h-3.5 w-3.5" />
+                              {notifyingGalleryId === item.id
+                                ? "Sending Alerts..."
+                                : `Notify All Matched Guests (${matchedUnnotifiedCount})`}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedGuestsGalleryId(
+                                  isGuestsOpen ? null : item.id,
+                                )
+                              }
+                              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                                isGuestsOpen
+                                  ? "border-[#3f5246] bg-[#3f5246] text-white"
+                                  : "border-[#3f5246]/20 bg-white text-[#3f5246] hover:bg-[#eef2ef]"
+                              }`}
+                            >
+                              <Users className="h-3.5 w-3.5" />
+                              Guests ({galleryGuests.length})
+                            </button>
+
+                            {(item.face_index_path ||
+                              item.face_indexed_at ||
+                              item.ai_engine === "pro") && (
+                              <button
+                                type="button"
+                                disabled={deletingIndexGalleryId === item.id}
+                                onClick={() => handleDeleteFaceIndex(item)}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                {deletingIndexGalleryId === item.id
+                                  ? "Clearing Index..."
+                                  : "Delete Face Index"}
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => handleOpenCoverModal(item)}
@@ -1959,6 +2532,144 @@ function AdminGalleriesPage() {
                                 />
                               </div>
                             </div>
+                          </div>
+                        )}
+
+                        {/* Compact Guest Registrations & Match Status Table */}
+                        {isGuestsOpen && (
+                          <div className="mt-4 rounded-2xl border border-[#3f5246]/12 bg-white p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5f7367]">
+                                Registered Guests ({galleryGuests.length})
+                              </div>
+                              <a
+                                href={`/gallery/${item.slug}/register`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#3f5246] underline underline-offset-2"
+                              >
+                                Open Registration Page ↗
+                              </a>
+                            </div>
+
+                            {galleryGuests.length === 0 ? (
+                              <p className="mt-3 text-xs italic text-[#5f7367]">
+                                No guests registered yet. Download the Guest QR
+                                for guests to scan at the venue.
+                              </p>
+                            ) : (
+                              <div className="mt-3 overflow-x-auto">
+                                <table className="w-full text-left text-xs">
+                                  <thead>
+                                    <tr className="border-b border-[#3f5246]/10 text-[10px] uppercase tracking-wider text-[#5f7367]">
+                                      <th className="py-2 pr-3 font-semibold">
+                                        Guest
+                                      </th>
+                                      <th className="py-2 pr-3 font-semibold">
+                                        Matches
+                                      </th>
+                                      <th className="py-2 pr-3 font-semibold">
+                                        Email
+                                      </th>
+                                      <th className="py-2 pr-3 font-semibold">
+                                        WhatsApp
+                                      </th>
+                                      <th className="py-2 text-right font-semibold">
+                                        Actions
+                                      </th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3f5246]/8">
+                                    {galleryGuests.map((guest) => (
+                                      <tr key={guest.id}>
+                                        <td className="py-2.5 pr-3">
+                                          <div className="font-semibold text-[#2c3530]">
+                                            {guest.full_name}
+                                          </div>
+                                          <div className="text-[11px] text-[#5f7367]">
+                                            {guest.email ||
+                                              guest.whatsapp_number ||
+                                              "No contact info"}
+                                          </div>
+                                        </td>
+                                        <td className="py-2.5 pr-3">
+                                          <span
+                                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                                              guest.matched_photo_ids.length > 0
+                                                ? "bg-[#eef2ef] text-[#3f5246]"
+                                                : "bg-slate-100 text-slate-600"
+                                            }`}
+                                          >
+                                            Matched:{" "}
+                                            {guest.matched_photo_ids.length}{" "}
+                                            photos
+                                          </span>
+                                        </td>
+                                        <td className="py-2.5 pr-3">
+                                          {guest.email_sent_at ? (
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                              <Mail className="h-2.5 w-2.5" />
+                                              Email Sent
+                                            </span>
+                                          ) : guest.notify_email &&
+                                            guest.email ? (
+                                            <span className="text-[10px] text-[#5f7367]">
+                                              Pending
+                                            </span>
+                                          ) : (
+                                            <span className="text-[10px] text-slate-400">
+                                              Off
+                                            </span>
+                                          )}
+                                        </td>
+                                        <td className="py-2.5 pr-3">
+                                          {guest.whatsapp_sent_at ? (
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                              <MessageCircle className="h-2.5 w-2.5" />
+                                              WhatsApp Sent
+                                            </span>
+                                          ) : guest.notify_whatsapp &&
+                                            guest.whatsapp_number ? (
+                                            <span className="text-[10px] text-[#5f7367]">
+                                              Pending
+                                            </span>
+                                          ) : (
+                                            <span className="text-[10px] text-slate-400">
+                                              Off
+                                            </span>
+                                          )}
+                                        </td>
+                                        <td className="py-2.5 text-right">
+                                          <div className="inline-flex items-center gap-1.5">
+                                            <a
+                                              href={`/gallery/${item.slug}?guest=${guest.id}`}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="rounded-lg border border-[#3f5246]/20 bg-[#faf8f5] px-2 py-1 text-[11px] font-semibold text-[#3f5246] hover:bg-[#eef2ef]"
+                                            >
+                                              Open
+                                            </a>
+                                            <button
+                                              type="button"
+                                              disabled={
+                                                deletingGuestId === guest.id
+                                              }
+                                              onClick={() =>
+                                                handleDeleteGuest(guest.id)
+                                              }
+                                              aria-label={`Remove ${guest.full_name}`}
+                                              className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                            >
+                                              <Trash2 className="h-3 w-3" />
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>

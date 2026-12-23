@@ -1,12 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import {
+  normalizeAiEngine,
   normalizeSlug,
   normalizeSortOrder,
   type AdminGallerySelectionSummary,
   type AdminGallerySummary,
+  type AdminGuestRegistrationItem,
   type DriveGalleryCategory,
   type DriveGalleryPhoto,
   type DownloadQuality,
+  type FaceIndexFileData,
+  type GalleryAiEngine,
   type GalleryBrand,
   type GallerySettingsFields,
   type GallerySortOrder,
@@ -15,13 +19,19 @@ import {
 } from "./galleryHelpers";
 
 export const getPublicGallery = createServerFn({ method: "POST" })
-  .validator((input: unknown): { slug: string; pin?: string } => {
-    const raw = (input ?? {}) as Record<string, unknown>;
-    return {
-      slug: normalizeSlug(String(raw.slug ?? "")),
-      pin: typeof raw.pin === "string" ? raw.pin.trim() : undefined,
-    };
-  })
+  .validator(
+    (input: unknown): { slug: string; pin?: string; guestId?: string } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      return {
+        slug: normalizeSlug(String(raw.slug ?? "")),
+        pin: typeof raw.pin === "string" ? raw.pin.trim() : undefined,
+        guestId:
+          typeof raw.guestId === "string" && raw.guestId.trim()
+            ? raw.guestId.trim()
+            : undefined,
+      };
+    },
+  )
   .handler(async ({ data }): Promise<PublicGalleryResponse> => {
     const { getPublicGalleryServer } = await import("@/server/driveGallery");
     return getPublicGalleryServer(data);
@@ -96,6 +106,8 @@ export interface AdminGalleryMutationInput {
   expiryDate?: string;
   watermarkOverlay?: boolean;
   watermarkDownloads?: boolean;
+  aiEngine?: GalleryAiEngine;
+  liveAutoIndex?: boolean;
 }
 
 function parseGalleryMutationInput(
@@ -129,6 +141,8 @@ function parseGalleryMutationInput(
       typeof raw.expiryDate === "string" ? raw.expiryDate.trim() : undefined,
     watermarkOverlay: Boolean(raw.watermarkOverlay),
     watermarkDownloads: raw.watermarkDownloads !== false,
+    aiEngine: normalizeAiEngine(raw.aiEngine),
+    liveAutoIndex: Boolean(raw.liveAutoIndex),
   };
 }
 
@@ -201,6 +215,12 @@ export const updateAdminGallerySettings = createServerFn({ method: "POST" })
       if (typeof rawPatch.watermark_downloads === "boolean") {
         patch.watermark_downloads = rawPatch.watermark_downloads;
       }
+      if (rawPatch.ai_engine !== undefined) {
+        patch.ai_engine = normalizeAiEngine(rawPatch.ai_engine);
+      }
+      if (typeof rawPatch.live_auto_index === "boolean") {
+        patch.live_auto_index = rawPatch.live_auto_index;
+      }
       return {
         password: String(raw.password ?? ""),
         id: String(raw.id ?? "").trim(),
@@ -223,7 +243,7 @@ export const deleteAdminGallery = createServerFn({ method: "POST" })
       id: String(raw.id ?? "").trim(),
     };
   })
-  .handler(async ({ data }): Promise<{ deletedId: string }> => {
+  .handler(async ({ data }): Promise<{ deletedId: string; warnings: string[] }> => {
     const { deleteAdminGalleryServer } = await import("@/server/driveGallery");
     return deleteAdminGalleryServer(data.password, data.id);
   });
@@ -423,4 +443,220 @@ export const fetchAdminDriveOriginal = createServerFn({ method: "POST" })
       data.fileId,
       data.fileName,
     );
+  });
+
+export const getGalleryRegisterInfo = createServerFn({ method: "POST" })
+  .validator((input: unknown): { slug: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return { slug: normalizeSlug(String(raw.slug ?? "")) };
+  })
+  .handler(async ({ data }) => {
+    const { getGalleryRegisterInfoServer } = await import(
+      "@/server/driveGallery"
+    );
+    return getGalleryRegisterInfoServer(data.slug);
+  });
+
+export const registerGalleryGuest = createServerFn({ method: "POST" })
+  .validator(
+    (
+      input: unknown,
+    ): {
+      slug: string;
+      fullName: string;
+      email?: string;
+      whatsappNumber?: string;
+      notifyEmail: boolean;
+      notifyWhatsapp: boolean;
+      faceEmbedding: number[];
+    } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      const rawVec = Array.isArray(raw.faceEmbedding) ? raw.faceEmbedding : [];
+      return {
+        slug: normalizeSlug(String(raw.slug ?? "")),
+        fullName: String(raw.fullName ?? "").trim(),
+        email: typeof raw.email === "string" ? raw.email.trim() : undefined,
+        whatsappNumber:
+          typeof raw.whatsappNumber === "string"
+            ? raw.whatsappNumber.trim()
+            : undefined,
+        notifyEmail: raw.notifyEmail !== false,
+        notifyWhatsapp: raw.notifyWhatsapp !== false,
+        faceEmbedding: rawVec.map((v) => Number(v)),
+      };
+    },
+  )
+  .handler(async ({ data }) => {
+    const { registerGalleryGuestServer } = await import(
+      "@/server/driveGallery"
+    );
+    return registerGalleryGuestServer(data);
+  });
+
+export const searchGuestFaceInGallery = createServerFn({ method: "POST" })
+  .validator(
+    (
+      input: unknown,
+    ): { slug: string; pin?: string; faceEmbedding: number[] } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      const rawVec = Array.isArray(raw.faceEmbedding) ? raw.faceEmbedding : [];
+      return {
+        slug: normalizeSlug(String(raw.slug ?? "")),
+        pin: typeof raw.pin === "string" ? raw.pin.trim() : undefined,
+        faceEmbedding: rawVec.map((v) => Number(v)),
+      };
+    },
+  )
+  .handler(async ({ data }): Promise<{ photoIds: string[] }> => {
+    const { searchGuestFaceInGalleryServer } = await import(
+      "@/server/driveGallery"
+    );
+    return searchGuestFaceInGalleryServer(data);
+  });
+
+export const fetchAdminDriveThumbnail = createServerFn({ method: "POST" })
+  .validator((input: unknown): { password: string; fileId: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return {
+      password: String(raw.password ?? ""),
+      fileId: String(raw.fileId ?? "").trim(),
+    };
+  })
+  .handler(async ({ data }): Promise<Response> => {
+    const { fetchAdminDriveThumbnailServer } = await import(
+      "@/server/driveGallery"
+    );
+    return fetchAdminDriveThumbnailServer(data.password, data.fileId);
+  });
+
+export const getAdminFaceIndex = createServerFn({ method: "POST" })
+  .validator((input: unknown): { password: string; galleryId: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return {
+      password: String(raw.password ?? ""),
+      galleryId: String(raw.galleryId ?? "").trim(),
+    };
+  })
+  .handler(async ({ data }): Promise<FaceIndexFileData | null> => {
+    const { getAdminFaceIndexServer } = await import("@/server/driveGallery");
+    return getAdminFaceIndexServer(data.password, data.galleryId);
+  });
+
+export const saveAdminFaceIndexAndMatch = createServerFn({ method: "POST" })
+  .validator(
+    (
+      input: unknown,
+    ): {
+      password: string;
+      galleryId: string;
+      engine: GalleryAiEngine;
+      newPhotoEmbeddings: Record<string, number[][]>;
+    } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      const rawMap =
+        raw.newPhotoEmbeddings && typeof raw.newPhotoEmbeddings === "object"
+          ? (raw.newPhotoEmbeddings as Record<string, unknown>)
+          : {};
+      const cleanMap: Record<string, number[][]> = {};
+      for (const [k, v] of Object.entries(rawMap)) {
+        if (Array.isArray(v)) {
+          cleanMap[k] = v
+            .filter((vec): vec is unknown[] => Array.isArray(vec))
+            .map((vec) => vec.map((n) => Number(n)));
+        }
+      }
+      return {
+        password: String(raw.password ?? ""),
+        galleryId: String(raw.galleryId ?? "").trim(),
+        engine: normalizeAiEngine(raw.engine),
+        newPhotoEmbeddings: cleanMap,
+      };
+    },
+  )
+  .handler(async ({ data }) => {
+    const { saveAdminFaceIndexAndMatchServer } = await import(
+      "@/server/driveGallery"
+    );
+    return saveAdminFaceIndexAndMatchServer(data);
+  });
+
+export const triggerAwsRekognitionIndex = createServerFn({ method: "POST" })
+  .validator(
+    (
+      input: unknown,
+    ): { password: string; galleryId: string; photoIds: string[] } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      return {
+        password: String(raw.password ?? ""),
+        galleryId: String(raw.galleryId ?? "").trim(),
+        photoIds: Array.isArray(raw.photoIds)
+          ? raw.photoIds.filter((x): x is string => typeof x === "string")
+          : [],
+      };
+    },
+  )
+  .handler(async ({ data }) => {
+    const { triggerAwsRekognitionIndexServer } = await import(
+      "@/server/driveGallery"
+    );
+    return triggerAwsRekognitionIndexServer(data);
+  });
+
+export const listAdminGalleryGuests = createServerFn({ method: "POST" })
+  .validator(
+    (input: unknown): { password: string; galleryId?: string } => {
+      const raw = (input ?? {}) as Record<string, unknown>;
+      return {
+        password: String(raw.password ?? ""),
+        galleryId:
+          typeof raw.galleryId === "string" ? raw.galleryId.trim() : undefined,
+      };
+    },
+  )
+  .handler(async ({ data }): Promise<AdminGuestRegistrationItem[]> => {
+    const { listAdminGalleryGuestsServer } = await import(
+      "@/server/driveGallery"
+    );
+    return listAdminGalleryGuestsServer(data.password, data.galleryId);
+  });
+
+export const deleteAdminGuest = createServerFn({ method: "POST" })
+  .validator((input: unknown): { password: string; guestId: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return {
+      password: String(raw.password ?? ""),
+      guestId: String(raw.guestId ?? "").trim(),
+    };
+  })
+  .handler(async ({ data }) => {
+    const { deleteAdminGuestServer } = await import("@/server/driveGallery");
+    return deleteAdminGuestServer(data.password, data.guestId);
+  });
+
+export const notifyAdminGalleryGuests = createServerFn({ method: "POST" })
+  .validator((input: unknown): { password: string; galleryId: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return {
+      password: String(raw.password ?? ""),
+      galleryId: String(raw.galleryId ?? "").trim(),
+    };
+  })
+  .handler(async ({ data }) => {
+    const { notifyAdminGalleryGuestsServer } = await import(
+      "@/server/driveGallery"
+    );
+    return notifyAdminGalleryGuestsServer(data.password, data.galleryId);
+  });
+
+export const deleteAdminFaceIndex = createServerFn({ method: "POST" })
+  .validator((input: unknown): { password: string; galleryId: string } => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    return {
+      password: String(raw.password ?? ""),
+      galleryId: String(raw.galleryId ?? "").trim(),
+    };
+  })
+  .handler(async ({ data }) => {
+    const { deleteAdminFaceIndexServer } = await import("@/server/driveGallery");
+    return deleteAdminFaceIndexServer(data.password, data.galleryId);
   });

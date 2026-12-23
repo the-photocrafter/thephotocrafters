@@ -1,24 +1,32 @@
 import { createClient } from "@supabase/supabase-js";
 import {
   extractDriveFolderId,
+  findMatchingPhotoIds,
+  normalizeAiEngine,
   normalizeFocalPoint,
   normalizeSlug,
   normalizeSortOrder,
   type AdminGallerySelectionSummary,
   type AdminGallerySummary,
+  type AdminGuestRegistrationItem,
   type ClientGalleryRecord,
   type DriveGalleryCategory,
   type DriveGalleryPhoto,
   type DownloadQuality,
+  type FaceIndexFileData,
+  type GalleryAiEngine,
   type GalleryBrand,
   type GallerySelectionRecord,
   type GallerySettingsFields,
   type GallerySortOrder,
+  type GuestRegistrationRecord,
   type LockedSelectionSnapshot,
   type PublicGalleryMeta,
   type PublicGalleryResponse,
+  type PublicGuestMatchInfo,
   type SelectedGalleryFile,
 } from "@/lib/galleryHelpers";
+import { deleteAwsRekognitionCollection } from "@/server/awsRekognition";
 
 /**
  * Expected Supabase tables SQL:
@@ -42,7 +50,11 @@ import {
  *   selection_deadline text,
  *   expiry_date text,
  *   watermark_overlay boolean not null default false,
- *   watermark_downloads boolean not null default true
+ *   watermark_downloads boolean not null default true,
+ *   ai_engine text not null default 'off' check (ai_engine in ('off', 'free', 'pro')),
+ *   face_index_path text,
+ *   face_indexed_at timestamptz,
+ *   live_auto_index boolean not null default false
  * );
  * alter table public.client_galleries
  *   alter column drive_folder_id drop not null,
@@ -56,8 +68,32 @@ import {
  *   add column if not exists selection_deadline text,
  *   add column if not exists expiry_date text,
  *   add column if not exists watermark_overlay boolean not null default false,
- *   add column if not exists watermark_downloads boolean not null default true;
+ *   add column if not exists watermark_downloads boolean not null default true,
+ *   add column if not exists ai_engine text not null default 'off' check (ai_engine in ('off', 'free', 'pro')),
+ *   add column if not exists face_index_path text,
+ *   add column if not exists face_indexed_at timestamptz,
+ *   add column if not exists live_auto_index boolean not null default false;
  * alter table public.client_galleries enable row level security;
+ *
+ * create table if not exists public.guest_registrations (
+ *   id uuid primary key default gen_random_uuid(),
+ *   created_at timestamptz not null default now(),
+ *   gallery_id uuid not null references public.client_galleries(id) on delete cascade,
+ *   full_name text not null,
+ *   email text,
+ *   whatsapp_number text,
+ *   notify_email boolean not null default true,
+ *   notify_whatsapp boolean not null default true,
+ *   face_embedding jsonb,
+ *   matched_photo_ids jsonb not null default '[]'::jsonb,
+ *   email_sent_at timestamptz,
+ *   whatsapp_sent_at timestamptz
+ * );
+ * alter table public.guest_registrations enable row level security;
+ *
+ * insert into storage.buckets (id, name, public)
+ * values ('face-indexes', 'face-indexes', false)
+ * on conflict (id) do nothing;
  *
  * create table if not exists public.gallery_selections (
  *   id uuid primary key default gen_random_uuid(),
@@ -110,7 +146,9 @@ function getServerEnv(name: string): string | undefined {
   return undefined;
 }
 
-function getSupabaseAdminClient() {
+const FACE_INDEX_BUCKET = "face-indexes";
+
+function getSupabaseServerConfig() {
   const url =
     getServerEnv("SUPABASE_URL") ??
     getServerEnv("VITE_SUPABASE_URL") ??
@@ -127,10 +165,46 @@ function getSupabaseAdminClient() {
       "Missing SUPABASE_SERVICE_ROLE_KEY environment variable on the server.",
     );
   }
+  return { url, serviceRoleKey };
+}
 
+function getSupabaseAdminClient() {
+  const { url, serviceRoleKey } = getSupabaseServerConfig();
   return createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+async function ensureFaceIndexesBucket(
+  supabase: ReturnType<typeof getSupabaseAdminClient>,
+) {
+  const { data: buckets } = await supabase.storage.listBuckets();
+  const exists = Array.isArray(buckets)
+    ? buckets.some((b) => b.id === FACE_INDEX_BUCKET || b.name === FACE_INDEX_BUCKET)
+    : false;
+  if (!exists) {
+    await supabase.storage.createBucket(FACE_INDEX_BUCKET, { public: false });
+  }
+}
+
+async function loadFaceIndexFromStorage(
+  supabase: ReturnType<typeof getSupabaseAdminClient>,
+  path: string,
+): Promise<FaceIndexFileData | null> {
+  try {
+    const { data, error } = await supabase.storage
+      .from(FACE_INDEX_BUCKET)
+      .download(path);
+    if (error || !data) return null;
+    const text = await data.text();
+    const parsed = JSON.parse(text) as FaceIndexFileData;
+    if (parsed && typeof parsed.photos === "object" && parsed.photos) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 function assertAdminPassword(password: string) {
@@ -167,6 +241,8 @@ function extractGallerySettings(
     expiry_date: row.expiry_date?.trim() || null,
     watermark_overlay: Boolean(row.watermark_overlay),
     watermark_downloads: row.watermark_downloads !== false,
+    ai_engine: normalizeAiEngine(row.ai_engine),
+    live_auto_index: Boolean(row.live_auto_index),
   };
 }
 
@@ -428,6 +504,8 @@ function buildPublicMeta(
     og_image_url: ogImageUrl,
     has_all_photos: Boolean(row.drive_folder_id?.trim()),
     has_edited_photos: Boolean(row.edited_drive_folder_id?.trim()),
+    face_index_path: row.face_index_path?.trim() || null,
+    face_indexed_at: row.face_indexed_at ?? null,
     ...dims,
     ...settings,
   };
@@ -476,6 +554,7 @@ function buildLockedSelectionSnapshot(
 export async function getPublicGalleryServer(data: {
   slug: string;
   pin?: string;
+  guestId?: string;
 }): Promise<PublicGalleryResponse> {
   const slug = normalizeSlug(data.slug);
   if (!slug) {
@@ -552,22 +631,36 @@ export async function getPublicGalleryServer(data: {
     const supabase = getSupabaseAdminClient();
     const shouldFetchLockedSelection =
       Boolean(row.selection_locked) && Boolean(rawFolderId);
+    const cleanGuestId = data.guestId?.trim() || "";
 
-    const [allResult, editedResult, selectionRowsRes] = await Promise.all([
-      rawFolderId
-        ? syncDriveGalleryFolder(rawFolderId)
-        : Promise.resolve(emptyFolder),
-      editedFolderId
-        ? syncDriveGalleryFolder(editedFolderId)
-        : Promise.resolve(emptyFolder),
-      shouldFetchLockedSelection
-        ? supabase
-            .from("gallery_selections")
-            .select("*")
-            .eq("gallery_id", row.id)
-            .order("created_at", { ascending: false })
-        : Promise.resolve({ data: null, error: null }),
-    ]);
+    const [allResult, editedResult, selectionRowsRes, guestRowRes] =
+      await Promise.all([
+        rawFolderId
+          ? syncDriveGalleryFolder(rawFolderId)
+          : Promise.resolve(emptyFolder),
+        editedFolderId
+          ? syncDriveGalleryFolder(editedFolderId)
+          : Promise.resolve(emptyFolder),
+        shouldFetchLockedSelection
+          ? supabase
+              .from("gallery_selections")
+              .select("*")
+              .eq("gallery_id", row.id)
+              .order("created_at", { ascending: false })
+          : Promise.resolve({ data: null, error: null }),
+        cleanGuestId
+          ? supabase
+              .from("guest_registrations")
+              .select("id, full_name, matched_photo_ids")
+              .eq("id", cleanGuestId)
+              .eq("gallery_id", row.id)
+              .maybeSingle<{
+                id: string;
+                full_name: string;
+                matched_photo_ids: string[] | null;
+              }>()
+          : Promise.resolve({ data: null, error: null }),
+      ]);
 
     const combinedForCover = [...editedResult.photos, ...allResult.photos];
     const chosenHero = customCoverId
@@ -589,6 +682,19 @@ export async function getPublicGalleryServer(data: {
           )
         : null;
 
+    const guestMatch: PublicGuestMatchInfo | null =
+      guestRowRes.data && guestRowRes.data.id
+        ? {
+            id: guestRowRes.data.id,
+            full_name: guestRowRes.data.full_name,
+            matched_photo_ids: Array.isArray(guestRowRes.data.matched_photo_ids)
+              ? guestRowRes.data.matched_photo_ids.filter(
+                  (id): id is string => typeof id === "string",
+                )
+              : [],
+          }
+        : null;
+
     return {
       status: "ok",
       meta: buildPublicMeta(
@@ -601,6 +707,7 @@ export async function getPublicGalleryServer(data: {
       editedCategories: editedResult.categories,
       editedPhotos: editedResult.photos,
       lockedSelection,
+      guestMatch,
     };
   } catch (err) {
     const fallbackOg = customCoverId
@@ -776,6 +883,8 @@ function mapRowToAdminSummary(row: ClientGalleryRecord): AdminGallerySummary {
     event_date: row.event_date,
     cover_photo_id: row.cover_photo_id ?? null,
     cover_focal_point: normalizeFocalPoint(row.cover_focal_point),
+    face_index_path: row.face_index_path?.trim() || null,
+    face_indexed_at: row.face_indexed_at ?? null,
     ...extractGallerySettings(row),
   };
 }
@@ -845,6 +954,8 @@ export async function createAdminGalleryServer(data: {
   expiryDate?: string;
   watermarkOverlay?: boolean;
   watermarkDownloads?: boolean;
+  aiEngine?: GalleryAiEngine;
+  liveAutoIndex?: boolean;
 }): Promise<AdminGallerySummary> {
   assertAdminPassword(data.password);
 
@@ -886,6 +997,8 @@ export async function createAdminGalleryServer(data: {
       expiry_date: data.expiryDate?.trim() || null,
       watermark_overlay: Boolean(data.watermarkOverlay),
       watermark_downloads: data.watermarkDownloads !== false,
+      ai_engine: normalizeAiEngine(data.aiEngine),
+      live_auto_index: Boolean(data.liveAutoIndex),
     })
     .select("*")
     .single<ClientGalleryRecord>();
@@ -920,6 +1033,8 @@ export async function updateAdminGalleryServer(data: {
   expiryDate?: string;
   watermarkOverlay?: boolean;
   watermarkDownloads?: boolean;
+  aiEngine?: GalleryAiEngine;
+  liveAutoIndex?: boolean;
 }): Promise<AdminGallerySummary> {
   assertAdminPassword(data.password);
 
@@ -962,6 +1077,8 @@ export async function updateAdminGalleryServer(data: {
       expiry_date: data.expiryDate?.trim() || null,
       watermark_overlay: Boolean(data.watermarkOverlay),
       watermark_downloads: data.watermarkDownloads !== false,
+      ai_engine: normalizeAiEngine(data.aiEngine),
+      live_auto_index: Boolean(data.liveAutoIndex),
     })
     .eq("id", data.id)
     .select("*")
@@ -1015,6 +1132,12 @@ export async function updateAdminGallerySettingsServer(data: {
   }
   if (typeof data.patch.watermark_downloads === "boolean") {
     updatePayload.watermark_downloads = data.patch.watermark_downloads;
+  }
+  if (data.patch.ai_engine !== undefined) {
+    updatePayload.ai_engine = normalizeAiEngine(data.patch.ai_engine);
+  }
+  if (typeof data.patch.live_auto_index === "boolean") {
+    updatePayload.live_auto_index = data.patch.live_auto_index;
   }
 
   const supabase = getSupabaseAdminClient();
@@ -1130,18 +1253,615 @@ export async function updateAdminGalleryCoverServer(
 export async function deleteAdminGalleryServer(
   password: string,
   id: string,
-): Promise<{ deletedId: string }> {
+): Promise<{ deletedId: string; warnings: string[] }> {
   assertAdminPassword(password);
   if (!id) throw new Error("Gallery ID is required.");
 
   const supabase = getSupabaseAdminClient();
+  const warnings: string[] = [];
+
+  // Read gallery metadata first so we can clean up AI storage & Rekognition collections
+  // while leaving Google Drive / Google Cloud 100% untouched.
+  const { data: existing, error: fetchErr } = await supabase
+    .from("client_galleries")
+    .select("id, ai_engine, face_index_path")
+    .eq("id", id)
+    .maybeSingle<{
+      id: string;
+      ai_engine?: string | null;
+      face_index_path?: string | null;
+    }>();
+
+  if (fetchErr) {
+    throw new Error(fetchErr.message);
+  }
+
+  if (existing?.face_index_path) {
+    try {
+      const storagePath = existing.face_index_path.trim() || `${id}.json`;
+      await supabase.storage.from(FACE_INDEX_BUCKET).remove([storagePath]);
+    } catch (err) {
+      warnings.push(
+        err instanceof Error
+          ? `Face index file cleanup warning: ${err.message}`
+          : "Could not remove face index JSON.",
+      );
+    }
+  }
+
+  if (existing?.ai_engine === "pro") {
+    const awsRes = await deleteAwsRekognitionCollection(id);
+    if (!awsRes.deleted && awsRes.warning) {
+      warnings.push(`AWS Rekognition cleanup warning: ${awsRes.warning}`);
+    }
+  }
+
   const { error } = await supabase.from("client_galleries").delete().eq("id", id);
 
   if (error) {
     throw new Error(error.message);
   }
 
-  return { deletedId: id };
+  return { deletedId: id, warnings };
+}
+
+/* ---------- Live AI Indexing, Guest Registration & Notifications ---------- */
+
+export async function getGalleryRegisterInfoServer(slugInput: string): Promise<
+  | { status: "not_found" }
+  | { status: "expired"; clientName: string; brand: GalleryBrand }
+  | {
+      status: "ok";
+      galleryId: string;
+      clientName: string;
+      slug: string;
+      brand: GalleryBrand;
+      eventDate: string | null;
+      aiEngine: GalleryAiEngine;
+      hasIndex: boolean;
+    }
+> {
+  const slug = normalizeSlug(slugInput);
+  if (!slug) return { status: "not_found" };
+
+  const supabase = getSupabaseAdminClient();
+  const { data: row, error } = await supabase
+    .from("client_galleries")
+    .select(
+      "id, client_name, slug, brand, event_date, expiry_date, ai_engine, face_index_path",
+    )
+    .eq("slug", slug)
+    .maybeSingle<ClientGalleryRecord>();
+
+  if (error || !row) return { status: "not_found" };
+
+  const brand: GalleryBrand = row.brand === "cocoon" ? "cocoon" : "weddings";
+  if (isDateExpired(row.expiry_date)) {
+    return { status: "expired", clientName: row.client_name, brand };
+  }
+
+  return {
+    status: "ok",
+    galleryId: row.id,
+    clientName: row.client_name,
+    slug: row.slug,
+    brand,
+    eventDate: row.event_date,
+    aiEngine: normalizeAiEngine(row.ai_engine),
+    hasIndex: Boolean(row.face_index_path?.trim()),
+  };
+}
+
+export async function registerGalleryGuestServer(data: {
+  slug: string;
+  fullName: string;
+  email?: string;
+  whatsappNumber?: string;
+  notifyEmail: boolean;
+  notifyWhatsapp: boolean;
+  faceEmbedding: number[];
+}): Promise<{ guestId: string; matchedCount: number }> {
+  const slug = normalizeSlug(data.slug);
+  const fullName = data.fullName.trim();
+  const email = data.email?.trim() || null;
+  const whatsappNumber = data.whatsappNumber?.trim() || null;
+
+  if (!slug) throw new Error("Invalid gallery link.");
+  if (!fullName) throw new Error("Full Name is required.");
+  if (
+    !Array.isArray(data.faceEmbedding) ||
+    data.faceEmbedding.length < 64 ||
+    data.faceEmbedding.some((n) => typeof n !== "number" || !Number.isFinite(n))
+  ) {
+    throw new Error("A valid selfie face scan is required.");
+  }
+
+  const supabase = getSupabaseAdminClient();
+  const { data: gallery, error: galleryErr } = await supabase
+    .from("client_galleries")
+    .select("id, expiry_date, face_index_path")
+    .eq("slug", slug)
+    .maybeSingle<{
+      id: string;
+      expiry_date: string | null;
+      face_index_path: string | null;
+    }>();
+
+  if (galleryErr || !gallery) {
+    throw new Error("Gallery not found.");
+  }
+  if (isDateExpired(gallery.expiry_date)) {
+    throw new Error("This gallery link has expired.");
+  }
+
+  let matchedPhotoIds: string[] = [];
+  if (gallery.face_index_path?.trim()) {
+    const indexData = await loadFaceIndexFromStorage(
+      supabase,
+      gallery.face_index_path.trim(),
+    );
+    if (indexData) {
+      matchedPhotoIds = findMatchingPhotoIds(
+        data.faceEmbedding,
+        indexData.photos,
+      );
+    }
+  }
+
+  const { data: inserted, error: insertErr } = await supabase
+    .from("guest_registrations")
+    .insert({
+      gallery_id: gallery.id,
+      full_name: fullName,
+      email,
+      whatsapp_number: whatsappNumber,
+      notify_email: Boolean(data.notifyEmail && email),
+      notify_whatsapp: Boolean(data.notifyWhatsapp && whatsappNumber),
+      face_embedding: data.faceEmbedding,
+      matched_photo_ids: matchedPhotoIds,
+    })
+    .select("id")
+    .single<{ id: string }>();
+
+  if (insertErr || !inserted) {
+    throw new Error(insertErr?.message || "Failed to save guest registration.");
+  }
+
+  return {
+    guestId: inserted.id,
+    matchedCount: matchedPhotoIds.length,
+  };
+}
+
+export async function searchGuestFaceInGalleryServer(data: {
+  slug: string;
+  pin?: string;
+  faceEmbedding: number[];
+}): Promise<{ photoIds: string[] }> {
+  const slug = normalizeSlug(data.slug);
+  if (!slug) throw new Error("Gallery not found.");
+  if (
+    !Array.isArray(data.faceEmbedding) ||
+    data.faceEmbedding.length < 64
+  ) {
+    throw new Error("Valid face embedding required.");
+  }
+
+  const supabase = getSupabaseAdminClient();
+  const { data: row, error } = await supabase
+    .from("client_galleries")
+    .select("id, pin_code, expiry_date, ai_engine, face_index_path")
+    .eq("slug", slug)
+    .maybeSingle<ClientGalleryRecord>();
+
+  if (error || !row) throw new Error("Gallery not found.");
+  if (isDateExpired(row.expiry_date)) throw new Error("Gallery link expired.");
+  const expectedPin = row.pin_code?.trim();
+  if (expectedPin && data.pin?.trim() !== expectedPin) {
+    throw new Error("Valid gallery PIN required.");
+  }
+  if (!row.face_index_path?.trim()) {
+    return { photoIds: [] };
+  }
+
+  const indexData = await loadFaceIndexFromStorage(
+    supabase,
+    row.face_index_path.trim(),
+  );
+  if (!indexData) {
+    return { photoIds: [] };
+  }
+
+  return {
+    photoIds: findMatchingPhotoIds(data.faceEmbedding, indexData.photos),
+  };
+}
+
+export async function fetchAdminDriveThumbnailServer(
+  password: string,
+  fileId: string,
+): Promise<Response> {
+  assertAdminPassword(password);
+  const cleanFileId = fileId.replace(/[^A-Za-z0-9_-]/g, "");
+  if (!cleanFileId) {
+    return new Response("Invalid file ID.", { status: 400 });
+  }
+  const apiKey = getServerEnv("GOOGLE_DRIVE_API_KEY");
+  const candidateUrls = [
+    `https://lh3.googleusercontent.com/d/${cleanFileId}=s800`,
+    `https://drive.google.com/thumbnail?id=${cleanFileId}&sz=w800`,
+    ...(apiKey
+      ? [
+          `https://www.googleapis.com/drive/v3/files/${cleanFileId}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(apiKey)}`,
+        ]
+      : []),
+  ];
+
+  for (const url of candidateUrls) {
+    try {
+      const res = await fetch(url);
+      const ct = res.headers.get("content-type") ?? "";
+      if (res.ok && res.body && ct.startsWith("image/")) {
+        return new Response(res.body, {
+          status: 200,
+          headers: {
+            "Content-Type": ct,
+            "Cache-Control": "private, max-age=600",
+          },
+        });
+      }
+    } catch {
+      // Try fallback URL
+    }
+  }
+
+  return new Response("Unable to load Drive thumbnail.", { status: 502 });
+}
+
+export async function getAdminFaceIndexServer(
+  password: string,
+  galleryId: string,
+): Promise<FaceIndexFileData | null> {
+  assertAdminPassword(password);
+  if (!galleryId) return null;
+  const supabase = getSupabaseAdminClient();
+  return loadFaceIndexFromStorage(supabase, `${galleryId}.json`);
+}
+
+function mapGuestRow(row: GuestRegistrationRecord): AdminGuestRegistrationItem {
+  return {
+    id: row.id,
+    created_at: row.created_at,
+    gallery_id: row.gallery_id,
+    full_name: row.full_name,
+    email: row.email,
+    whatsapp_number: row.whatsapp_number,
+    notify_email: Boolean(row.notify_email),
+    notify_whatsapp: Boolean(row.notify_whatsapp),
+    face_embedding: Array.isArray(row.face_embedding) ? row.face_embedding : null,
+    matched_photo_ids: Array.isArray(row.matched_photo_ids)
+      ? row.matched_photo_ids.filter((x): x is string => typeof x === "string")
+      : [],
+    email_sent_at: row.email_sent_at ?? null,
+    whatsapp_sent_at: row.whatsapp_sent_at ?? null,
+  };
+}
+
+export async function listAdminGalleryGuestsServer(
+  password: string,
+  galleryId?: string,
+): Promise<AdminGuestRegistrationItem[]> {
+  assertAdminPassword(password);
+  const supabase = getSupabaseAdminClient();
+  let query = supabase
+    .from("guest_registrations")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (galleryId?.trim()) {
+    query = query.eq("gallery_id", galleryId.trim());
+  }
+
+  const { data: rows, error } = await query;
+  if (error) {
+    throw new Error(error.message);
+  }
+  return ((rows ?? []) as GuestRegistrationRecord[]).map(mapGuestRow);
+}
+
+export async function deleteAdminGuestServer(
+  password: string,
+  guestId: string,
+): Promise<{ deletedId: string }> {
+  assertAdminPassword(password);
+  if (!guestId) throw new Error("Guest ID is required.");
+  const supabase = getSupabaseAdminClient();
+  const { error } = await supabase
+    .from("guest_registrations")
+    .delete()
+    .eq("id", guestId);
+  if (error) throw new Error(error.message);
+  return { deletedId: guestId };
+}
+
+export async function saveAdminFaceIndexAndMatchServer(data: {
+  password: string;
+  galleryId: string;
+  engine: GalleryAiEngine;
+  newPhotoEmbeddings: Record<string, number[][]>;
+}): Promise<{
+  faceIndexPath: string;
+  faceIndexedAt: string;
+  totalIndexedPhotos: number;
+  guests: AdminGuestRegistrationItem[];
+}> {
+  assertAdminPassword(data.password);
+  const galleryId = data.galleryId.trim();
+  if (!galleryId) throw new Error("Gallery ID is required.");
+
+  const supabase = getSupabaseAdminClient();
+  await ensureFaceIndexesBucket(supabase);
+
+  const storagePath = `${galleryId}.json`;
+  const existing = await loadFaceIndexFromStorage(supabase, storagePath);
+  const mergedPhotos: Record<string, number[][]> = {
+    ...(existing?.photos ?? {}),
+    ...data.newPhotoEmbeddings,
+  };
+
+  const nowIso = new Date().toISOString();
+  const indexPayload: FaceIndexFileData = {
+    version: 1,
+    galleryId,
+    engine: data.engine,
+    updatedAt: nowIso,
+    photos: mergedPhotos,
+  };
+
+  const jsonBlob = new Blob([JSON.stringify(indexPayload)], {
+    type: "application/json",
+  });
+  const { error: uploadErr } = await supabase.storage
+    .from(FACE_INDEX_BUCKET)
+    .upload(storagePath, jsonBlob, {
+      contentType: "application/json",
+      upsert: true,
+    });
+
+  if (uploadErr) {
+    throw new Error(`Failed to upload face index JSON: ${uploadErr.message}`);
+  }
+
+  const { error: updateGalleryErr } = await supabase
+    .from("client_galleries")
+    .update({
+      face_index_path: storagePath,
+      face_indexed_at: nowIso,
+    })
+    .eq("id", galleryId);
+
+  if (updateGalleryErr) {
+    throw new Error(updateGalleryErr.message);
+  }
+
+  const { data: guestRows, error: guestErr } = await supabase
+    .from("guest_registrations")
+    .select("*")
+    .eq("gallery_id", galleryId)
+    .order("created_at", { ascending: false });
+
+  if (guestErr) {
+    throw new Error(guestErr.message);
+  }
+
+  const updatedGuests: AdminGuestRegistrationItem[] = [];
+  for (const row of (guestRows ?? []) as GuestRegistrationRecord[]) {
+    const embedding = Array.isArray(row.face_embedding)
+      ? row.face_embedding
+      : null;
+    const matchedIds = embedding
+      ? findMatchingPhotoIds(embedding, mergedPhotos)
+      : [];
+    const { data: savedGuest, error: saveErr } = await supabase
+      .from("guest_registrations")
+      .update({ matched_photo_ids: matchedIds })
+      .eq("id", row.id)
+      .select("*")
+      .single<GuestRegistrationRecord>();
+
+    if (!saveErr && savedGuest) {
+      updatedGuests.push(mapGuestRow(savedGuest));
+    } else {
+      updatedGuests.push({
+        ...mapGuestRow(row),
+        matched_photo_ids: matchedIds,
+      });
+    }
+  }
+
+  return {
+    faceIndexPath: storagePath,
+    faceIndexedAt: nowIso,
+    totalIndexedPhotos: Object.keys(mergedPhotos).length,
+    guests: updatedGuests,
+  };
+}
+
+export async function triggerAwsRekognitionIndexServer(data: {
+  password: string;
+  galleryId: string;
+  photoIds: string[];
+}): Promise<{
+  ok: boolean;
+  collectionId: string;
+  newlyIndexedCount: number;
+  totalIndexedFaces: number;
+  faceBoxesByPhoto: Record<
+    string,
+    { Left: number; Top: number; Width: number; Height: number; faceId?: string }[]
+  >;
+  errors: string[];
+}> {
+  assertAdminPassword(data.password);
+  const { url, serviceRoleKey } = getSupabaseServerConfig();
+  const fnUrl = `${url.replace(/\/$/, "")}/functions/v1/aws-rekognition-index`;
+
+  const res = await fetch(fnUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${serviceRoleKey}`,
+      apikey: serviceRoleKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      gallery_id: data.galleryId.trim(),
+      action: "index",
+      photos: data.photoIds.map((id) => ({ id })),
+    }),
+  });
+
+  const payload = (await res.json().catch(() => ({}))) as Record<
+    string,
+    unknown
+  >;
+  if (!res.ok || payload.ok === false) {
+    throw new Error(
+      typeof payload.error === "string"
+        ? payload.error
+        : `aws-rekognition-index Edge Function failed (${res.status}). Make sure it is deployed.`,
+    );
+  }
+
+  return {
+    ok: true,
+    collectionId: String(payload.collectionId ?? `gallery-${data.galleryId}`),
+    newlyIndexedCount: Number(payload.newlyIndexedCount ?? 0),
+    totalIndexedFaces: Number(payload.totalIndexedFaces ?? 0),
+    faceBoxesByPhoto:
+      (payload.faceBoxesByPhoto as Record<
+        string,
+        { Left: number; Top: number; Width: number; Height: number; faceId?: string }[]
+      >) ?? {},
+    errors: Array.isArray(payload.errors)
+      ? payload.errors.filter((x): x is string => typeof x === "string")
+      : [],
+  };
+}
+
+export async function notifyAdminGalleryGuestsServer(
+  password: string,
+  galleryId: string,
+): Promise<{
+  ok: boolean;
+  emailsSent: number;
+  whatsappsSent: number;
+  skipped: number;
+  errors: string[];
+}> {
+  assertAdminPassword(password);
+  if (!galleryId.trim()) throw new Error("Gallery ID is required.");
+
+  const { url, serviceRoleKey } = getSupabaseServerConfig();
+  const fnUrl = `${url.replace(/\/$/, "")}/functions/v1/notify-guests`;
+
+  const res = await fetch(fnUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${serviceRoleKey}`,
+      apikey: serviceRoleKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ gallery_id: galleryId.trim() }),
+  });
+
+  const payload = (await res.json().catch(() => ({}))) as Record<
+    string,
+    unknown
+  >;
+  if (!res.ok || payload.ok === false) {
+    throw new Error(
+      typeof payload.error === "string"
+        ? payload.error
+        : `notify-guests Edge Function failed (${res.status}). Make sure it is deployed.`,
+    );
+  }
+
+  return {
+    ok: true,
+    emailsSent: Number(payload.emailsSent ?? 0),
+    whatsappsSent: Number(payload.whatsappsSent ?? 0),
+    skipped: Number(payload.skipped ?? 0),
+    errors: Array.isArray(payload.errors)
+      ? payload.errors.filter((x): x is string => typeof x === "string")
+      : [],
+  };
+}
+
+export async function deleteAdminFaceIndexServer(
+  password: string,
+  galleryId: string,
+): Promise<{ cleared: boolean; warnings: string[] }> {
+  assertAdminPassword(password);
+  const cleanId = galleryId.trim();
+  if (!cleanId) throw new Error("Gallery ID is required.");
+
+  const supabase = getSupabaseAdminClient();
+  const warnings: string[] = [];
+
+  const { data: row, error: fetchErr } = await supabase
+    .from("client_galleries")
+    .select("id, ai_engine, face_index_path")
+    .eq("id", cleanId)
+    .maybeSingle<{
+      id: string;
+      ai_engine?: string | null;
+      face_index_path?: string | null;
+    }>();
+
+  if (fetchErr || !row) {
+    throw new Error(fetchErr?.message || "Gallery not found.");
+  }
+
+  const storagePath = row.face_index_path?.trim() || `${cleanId}.json`;
+  try {
+    await supabase.storage.from(FACE_INDEX_BUCKET).remove([storagePath]);
+  } catch (err) {
+    warnings.push(
+      err instanceof Error ? err.message : "Could not delete Storage JSON.",
+    );
+  }
+
+  if (row.ai_engine === "pro") {
+    const awsRes = await deleteAwsRekognitionCollection(cleanId);
+    if (!awsRes.deleted && awsRes.warning) {
+      warnings.push(awsRes.warning);
+    }
+  }
+
+  const { error: clearGalleryErr } = await supabase
+    .from("client_galleries")
+    .update({
+      face_index_path: null,
+      face_indexed_at: null,
+    })
+    .eq("id", cleanId);
+
+  if (clearGalleryErr) {
+    throw new Error(clearGalleryErr.message);
+  }
+
+  const { error: clearGuestsErr } = await supabase
+    .from("guest_registrations")
+    .update({ matched_photo_ids: [] })
+    .eq("gallery_id", cleanId);
+
+  if (clearGuestsErr) {
+    warnings.push(
+      `Cleared index, but failed to reset guest matches: ${clearGuestsErr.message}`,
+    );
+  }
+
+  return { cleared: true, warnings };
 }
 
 /* ---------- Client Selection Persistence & Original Downloads ---------- */

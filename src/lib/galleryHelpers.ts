@@ -1,5 +1,7 @@
 export type GalleryBrand = "weddings" | "cocoon";
 
+export type GalleryAiEngine = "off" | "free" | "pro";
+
 export type GallerySortOrder =
   | "name_asc"
   | "name_desc"
@@ -17,6 +19,8 @@ export interface GallerySettingsFields {
   expiry_date: string | null;
   watermark_overlay: boolean;
   watermark_downloads: boolean;
+  ai_engine: GalleryAiEngine;
+  live_auto_index: boolean;
 }
 
 export interface ClientGalleryRecord extends GallerySettingsFields {
@@ -31,6 +35,8 @@ export interface ClientGalleryRecord extends GallerySettingsFields {
   event_date: string | null;
   cover_photo_id: string | null;
   cover_focal_point?: string | null;
+  face_index_path?: string | null;
+  face_indexed_at?: string | null;
 }
 
 export interface AdminGallerySummary extends GallerySettingsFields {
@@ -46,6 +52,8 @@ export interface AdminGallerySummary extends GallerySettingsFields {
   event_date: string | null;
   cover_photo_id: string | null;
   cover_focal_point: string;
+  face_index_path: string | null;
+  face_indexed_at: string | null;
 }
 
 export interface DriveGalleryPhoto {
@@ -86,6 +94,14 @@ export interface PublicGalleryMeta extends GallerySettingsFields {
   og_image_height?: number;
   has_all_photos: boolean;
   has_edited_photos: boolean;
+  face_index_path: string | null;
+  face_indexed_at: string | null;
+}
+
+export interface PublicGuestMatchInfo {
+  id: string;
+  full_name: string;
+  matched_photo_ids: string[];
 }
 
 export interface LockedSelectionSnapshot {
@@ -108,7 +124,47 @@ export type PublicGalleryResponse =
       editedCategories: DriveGalleryCategory[];
       editedPhotos: DriveGalleryPhoto[];
       lockedSelection?: LockedSelectionSnapshot | null;
+      guestMatch?: PublicGuestMatchInfo | null;
     };
+
+export interface FaceIndexFileData {
+  version: 1;
+  galleryId: string;
+  engine: GalleryAiEngine;
+  updatedAt: string;
+  /** Map of Google Drive photoId -> array of 128-dim face descriptors */
+  photos: Record<string, number[][]>;
+}
+
+export interface GuestRegistrationRecord {
+  id: string;
+  created_at: string;
+  gallery_id: string;
+  full_name: string;
+  email: string | null;
+  whatsapp_number: string | null;
+  notify_email: boolean;
+  notify_whatsapp: boolean;
+  face_embedding: number[] | null;
+  matched_photo_ids: string[];
+  email_sent_at: string | null;
+  whatsapp_sent_at: string | null;
+}
+
+export interface AdminGuestRegistrationItem {
+  id: string;
+  created_at: string;
+  gallery_id: string;
+  full_name: string;
+  email: string | null;
+  whatsapp_number: string | null;
+  notify_email: boolean;
+  notify_whatsapp: boolean;
+  face_embedding: number[] | null;
+  matched_photo_ids: string[];
+  email_sent_at: string | null;
+  whatsapp_sent_at: string | null;
+}
 
 export interface SelectedGalleryFile {
   id: string;
@@ -176,6 +232,57 @@ export function normalizeSortOrder(value: unknown): GallerySortOrder {
     return value;
   }
   return "name_asc";
+}
+
+export function normalizeAiEngine(value: unknown): GalleryAiEngine {
+  if (value === "free" || value === "pro") {
+    return value;
+  }
+  return "off";
+}
+
+export function roundEmbedding(vec: ArrayLike<number>): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < vec.length; i++) {
+    out.push(Math.round(Number(vec[i]) * 100000) / 100000);
+  }
+  return out;
+}
+
+export function euclideanDistance(a: number[], b: number[]): number {
+  const len = Math.min(a.length, b.length);
+  if (len === 0) return Infinity;
+  let sum = 0;
+  for (let i = 0; i < len; i++) {
+    const d = a[i] - b[i];
+    sum += d * d;
+  }
+  return Math.sqrt(sum);
+}
+
+export function findMatchingPhotoIds(
+  guestEmbedding: number[],
+  photoEmbeddings: Record<string, number[][]>,
+  threshold = 0.56,
+): string[] {
+  if (!Array.isArray(guestEmbedding) || guestEmbedding.length === 0) {
+    return [];
+  }
+  const matches: { id: string; dist: number }[] = [];
+  for (const [photoId, descriptors] of Object.entries(photoEmbeddings)) {
+    if (!Array.isArray(descriptors) || descriptors.length === 0) continue;
+    let bestDist = Infinity;
+    for (const desc of descriptors) {
+      if (!Array.isArray(desc) || desc.length === 0) continue;
+      const dist = euclideanDistance(guestEmbedding, desc);
+      if (dist < bestDist) bestDist = dist;
+    }
+    if (bestDist <= threshold) {
+      matches.push({ id: photoId, dist: bestDist });
+    }
+  }
+  matches.sort((a, b) => a.dist - b.dist);
+  return matches.map((m) => m.id);
 }
 
 export const DEFAULT_COVER_FOCAL_POINT = "50% 50%";

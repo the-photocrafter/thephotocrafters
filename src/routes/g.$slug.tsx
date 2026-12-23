@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpDown,
   CalendarClock,
+  Camera,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -16,10 +17,13 @@ import {
   MessageSquare,
   Pause,
   Play,
+  RefreshCw,
+  ScanFace,
   Share2,
   Sparkles,
   Star,
   Trash2,
+  UserCheck,
   X,
 } from "lucide-react";
 import logoAsset from "@/assets/logo.png";
@@ -34,7 +38,9 @@ import {
 import {
   getPublicGallery,
   saveGallerySelection,
+  searchGuestFaceInGallery,
 } from "@/lib/galleryServerFns";
+import { extractSelfieEmbedding } from "@/lib/faceAiBrowser";
 import { downloadGalleryPhotoWithWatermark } from "@/lib/watermarkDownload";
 import {
   CountUpNumber,
@@ -57,66 +63,85 @@ const STUDIO_WHATSAPP_NUMBER =
     ? rawStudioWhatsApp.replace(/\D/g, "")
     : "";
 
+export function buildClientGalleryHead({
+  loaderData,
+  params,
+  basePath = "g",
+}: {
+  loaderData: PublicGalleryResponse | undefined;
+  params: { slug: string };
+  basePath?: "g" | "gallery";
+}) {
+  const metaInfo =
+    loaderData && "meta" in loaderData && loaderData.meta
+      ? loaderData.meta
+      : undefined;
+  const isCocoonBrand = metaInfo?.brand === "cocoon";
+  const title = metaInfo
+    ? `${metaInfo.client_name} | ${
+        isCocoonBrand
+          ? "Cocoon by The Crafters"
+          : "Gallery by The Photocrafters"
+      }`
+    : "Private Client Gallery | Gallery by The Photocrafters";
+
+  const formattedDate = formatEventDate(metaInfo?.event_date);
+  const description = formattedDate
+    ? `Relive the beautiful moments from ${formattedDate}. Tap to view your private gallery, download your favourite frames, and shortlist photos for your album.`
+    : "Tap to view your private gallery, download your favourite frames, and shortlist photos for your album.";
+
+  const ogImage =
+    metaInfo?.og_image_url ??
+    (isCocoonBrand
+      ? "https://www.photocrafters.in/og-cocoon.jpg"
+      : "https://www.photocrafters.in/og-weddings.jpg");
+  const pageUrl = `https://www.photocrafters.in/${basePath}/${metaInfo?.slug ?? params.slug}`;
+
+  return {
+    meta: [
+      { title },
+      { name: "robots", content: "noindex, nofollow" },
+      { name: "description", content: description },
+      { property: "og:title", content: title },
+      { property: "og:description", content: description },
+      { property: "og:type", content: "website" },
+      { property: "og:url", content: pageUrl },
+      { property: "og:image", content: ogImage },
+      { property: "og:image:secure_url", content: ogImage },
+      { property: "og:image:type", content: "image/jpeg" },
+      {
+        property: "og:image:width",
+        content: String(metaInfo?.og_image_width ?? 1200),
+      },
+      {
+        property: "og:image:height",
+        content: String(metaInfo?.og_image_height ?? 800),
+      },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: title },
+      { name: "twitter:description", content: description },
+      { name: "twitter:image", content: ogImage },
+    ],
+  };
+}
+
 export const Route = createFileRoute("/g/$slug")({
-  validateSearch: (search: Record<string, unknown>): { mode?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { mode?: string; guest?: string } => ({
     mode: typeof search.mode === "string" ? search.mode : undefined,
+    guest: typeof search.guest === "string" ? search.guest : undefined,
   }),
-  loader: async ({ params }) => {
-    return await getPublicGallery({ data: { slug: params.slug } });
+  loaderDeps: ({ search }) => ({
+    guest: search.guest,
+  }),
+  loader: async ({ params, deps }) => {
+    return await getPublicGallery({
+      data: { slug: params.slug, guestId: deps.guest },
+    });
   },
-  head: ({ loaderData, params }) => {
-    const metaInfo =
-      loaderData && "meta" in loaderData && loaderData.meta
-        ? loaderData.meta
-        : undefined;
-    const isCocoonBrand = metaInfo?.brand === "cocoon";
-    const title = metaInfo
-      ? `${metaInfo.client_name} | ${
-          isCocoonBrand
-            ? "Cocoon by The Crafters"
-            : "Gallery by The Photocrafters"
-        }`
-      : "Private Client Gallery | Gallery by The Photocrafters";
-
-    const formattedDate = formatEventDate(metaInfo?.event_date);
-    const description = formattedDate
-      ? `Relive the beautiful moments from ${formattedDate}. Tap to view your private gallery, download your favourite frames, and shortlist photos for your album.`
-      : "Tap to view your private gallery, download your favourite frames, and shortlist photos for your album.";
-
-    const ogImage =
-      metaInfo?.og_image_url ??
-      (isCocoonBrand
-        ? "https://www.photocrafters.in/og-cocoon.jpg"
-        : "https://www.photocrafters.in/og-weddings.jpg");
-    const pageUrl = `https://www.photocrafters.in/g/${metaInfo?.slug ?? params.slug}`;
-
-    return {
-      meta: [
-        { title },
-        { name: "robots", content: "noindex, nofollow" },
-        { name: "description", content: description },
-        { property: "og:title", content: title },
-        { property: "og:description", content: description },
-        { property: "og:type", content: "website" },
-        { property: "og:url", content: pageUrl },
-        { property: "og:image", content: ogImage },
-        { property: "og:image:secure_url", content: ogImage },
-        { property: "og:image:type", content: "image/jpeg" },
-        {
-          property: "og:image:width",
-          content: String(metaInfo?.og_image_width ?? 1200),
-        },
-        {
-          property: "og:image:height",
-          content: String(metaInfo?.og_image_height ?? 800),
-        },
-        { name: "twitter:card", content: "summary_large_image" },
-        { name: "twitter:title", content: title },
-        { name: "twitter:description", content: description },
-        { name: "twitter:image", content: ogImage },
-      ],
-    };
-  },
+  head: ({ loaderData, params }) =>
+    buildClientGalleryHead({ loaderData, params, basePath: "g" }),
   component: ClientGalleryPage,
 });
 
@@ -310,12 +335,47 @@ function sortGalleryPhotos(
 
 function ClientGalleryPage() {
   const { slug } = Route.useParams();
-  const { mode } = Route.useSearch();
-  const isGuestView = mode === "view";
-
+  const { mode, guest } = Route.useSearch();
   const initialData = useLoaderData({ from: "/g/$slug" });
+
+  return (
+    <ClientGalleryView
+      slug={slug}
+      mode={mode}
+      guestId={guest}
+      initialData={initialData}
+    />
+  );
+}
+
+export function ClientGalleryView({
+  slug,
+  mode,
+  guestId,
+  initialData,
+}: {
+  slug: string;
+  mode?: string;
+  guestId?: string;
+  initialData: PublicGalleryResponse;
+}) {
+  const isGuestView = mode === "view" || Boolean(guestId);
+
   const [galleryState, setGalleryState] =
     useState<PublicGalleryResponse>(initialData);
+  const [refreshingPhotos, setRefreshingPhotos] = useState(false);
+  const [showAllOverridingGuest, setShowAllOverridingGuest] = useState(false);
+
+  // Live Selfie Search Modal state (100% browser embedding, never stores selfie)
+  const [isSelfieModalOpen, setIsSelfieModalOpen] = useState(false);
+  const [selfieSearching, setSelfieSearching] = useState(false);
+  const [selfieSearchError, setSelfieSearchError] = useState<string | null>(
+    null,
+  );
+  const [selfieMatchedIds, setSelfieMatchedIds] = useState<string[] | null>(
+    null,
+  );
+  const selfieInputRef = useRef<HTMLInputElement | null>(null);
 
   const [pinInput, setPinInput] = useState("");
   const [unlockedPin, setUnlockedPin] = useState<string | undefined>(undefined);
@@ -376,10 +436,11 @@ function ClientGalleryPage() {
     setActiveCategoryId("all");
     setLightboxIndex(null);
     setIsSlideshowPlaying(false);
+    setShowAllOverridingGuest(false);
     if ("meta" in initialData && initialData.meta) {
       setSortOrder(normalizeSortOrder(initialData.meta.sort_order));
     }
-  }, [initialData]);
+  }, [initialData, guestId]);
 
   // Auto-unlock from sessionStorage if PIN already verified in this browser session
   useEffect(() => {
@@ -387,7 +448,7 @@ function ClientGalleryPage() {
     const savedPin = window.sessionStorage.getItem(`tp_gallery_pin_${slug}`);
     if (!savedPin) return;
     setPinLoading(true);
-    getPublicGallery({ data: { slug, pin: savedPin } })
+    getPublicGallery({ data: { slug, pin: savedPin, guestId } })
       .then((res) => {
         if (res.status === "ok") {
           setUnlockedPin(savedPin);
@@ -398,7 +459,7 @@ function ClientGalleryPage() {
         }
       })
       .finally(() => setPinLoading(false));
-  }, [galleryState.status, slug]);
+  }, [galleryState.status, slug, guestId]);
 
   // Restore persisted favorites, cover tags, photo notes & client note per slug
   useEffect(() => {
@@ -604,7 +665,9 @@ function ClientGalleryPage() {
     if (!pinInput.trim()) return;
     setPinLoading(true);
     try {
-      const res = await getPublicGallery({ data: { slug, pin: pinInput } });
+      const res = await getPublicGallery({
+        data: { slug, pin: pinInput, guestId },
+      });
       if (res.status === "ok") {
         window.sessionStorage.setItem(
           `tp_gallery_pin_${slug}`,
@@ -619,6 +682,51 @@ function ClientGalleryPage() {
     }
   };
 
+  const handleCheckNewPhotos = async () => {
+    if (refreshingPhotos) return;
+    setRefreshingPhotos(true);
+    try {
+      const res = await getPublicGallery({
+        data: { slug, pin: unlockedPin, guestId },
+      });
+      setGalleryState(res);
+      showToast("Gallery refreshed with latest Google Drive photos.");
+    } catch {
+      showToast("Unable to refresh gallery right now.");
+    } finally {
+      setRefreshingPhotos(false);
+    }
+  };
+
+  const handleQuickSelfieSearch = async (file: File | null) => {
+    if (!file) return;
+    setSelfieSearching(true);
+    setSelfieSearchError(null);
+    try {
+      const embedding = await extractSelfieEmbedding(file);
+      const res = await searchGuestFaceInGallery({
+        data: { slug, pin: unlockedPin, faceEmbedding: embedding },
+      });
+      setSelfieMatchedIds(res.photoIds);
+      setShowAllOverridingGuest(false);
+      setIsSelfieModalOpen(false);
+      showToast(
+        res.photoIds.length > 0
+          ? `Found ${res.photoIds.length} photo${res.photoIds.length === 1 ? "" : "s"} matching your face!`
+          : "No matching photos indexed yet—try again later.",
+      );
+    } catch (err) {
+      setSelfieSearchError(
+        err instanceof Error
+          ? err.message
+          : "Could not scan your selfie. Please try another photo.",
+      );
+    } finally {
+      setSelfieSearching(false);
+      if (selfieInputRef.current) selfieInputRef.current.value = "";
+    }
+  };
+
   const brand =
     "meta" in galleryState && galleryState.meta?.brand === "cocoon"
       ? "cocoon"
@@ -630,6 +738,17 @@ function ClientGalleryPage() {
     galleryState.status === "ok" ? galleryState.categories : [];
   const editedPhotos =
     galleryState.status === "ok" ? galleryState.editedPhotos : [];
+  const guestMatch =
+    galleryState.status === "ok" ? (galleryState.guestMatch ?? null) : null;
+  const activeGuestFilterIds: string[] | null =
+    guestMatch && !showAllOverridingGuest
+      ? guestMatch.matched_photo_ids
+      : selfieMatchedIds !== null && !showAllOverridingGuest
+        ? selfieMatchedIds
+        : null;
+  const hasAnyGuestMatchContext = Boolean(
+    guestMatch || selfieMatchedIds !== null,
+  );
   const totalGalleryPhotoCount = isEditedOnlyMode
     ? editedPhotos.length
     : isBothMode
@@ -637,24 +756,32 @@ function ClientGalleryPage() {
       : allPhotos.length;
 
   const filteredPhotos = useMemo(() => {
+    let base: DriveGalleryPhoto[];
     if (isEditedOnlyMode) {
-      return editedPhotos;
-    }
-    if (isBothMode) {
+      base = editedPhotos;
+    } else if (isBothMode) {
       if (activeCollection === "edited") {
-        return editedPhotos;
+        base = editedPhotos;
+      } else if (activeCollection === "favorites") {
+        base = allPhotos.filter((p) => favoriteIds.includes(p.id));
+      } else if (activeCategoryId === "all") {
+        base = allPhotos;
+      } else {
+        base = allPhotos.filter((p) => p.categoryId === activeCategoryId);
       }
-      if (activeCollection === "favorites") {
-        return allPhotos.filter((p) => favoriteIds.includes(p.id));
-      }
-      if (activeCategoryId === "all") return allPhotos;
-      return allPhotos.filter((p) => p.categoryId === activeCategoryId);
+    } else if (activeCategoryId === "all") {
+      base = allPhotos;
+    } else if (activeCategoryId === "favorites") {
+      base = allPhotos.filter((p) => favoriteIds.includes(p.id));
+    } else {
+      base = allPhotos.filter((p) => p.categoryId === activeCategoryId);
     }
-    if (activeCategoryId === "all") return allPhotos;
-    if (activeCategoryId === "favorites") {
-      return allPhotos.filter((p) => favoriteIds.includes(p.id));
+
+    if (activeGuestFilterIds !== null) {
+      const idSet = new Set(activeGuestFilterIds);
+      return base.filter((p) => idSet.has(p.id));
     }
-    return allPhotos.filter((p) => p.categoryId === activeCategoryId);
+    return base;
   }, [
     isEditedOnlyMode,
     isBothMode,
@@ -663,6 +790,7 @@ function ClientGalleryPage() {
     allPhotos,
     editedPhotos,
     favoriteIds,
+    activeGuestFilterIds,
   ]);
 
   const visiblePhotos = useMemo(
@@ -1323,6 +1451,31 @@ function ClientGalleryPage() {
                 Play Slideshow
               </MagneticButton>
             )}
+            {meta.ai_engine !== "off" && !guestMatch && (
+              <>
+                {meta.face_index_path && (
+                  <MagneticButton
+                    type="button"
+                    onClick={() => {
+                      setSelfieSearchError(null);
+                      setIsSelfieModalOpen(true);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/35 bg-[#3f5246]/90 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-[#3f5246] sm:px-5 sm:py-3 sm:text-sm"
+                  >
+                    <ScanFace className="h-3.5 w-3.5" />
+                    Find My Photos
+                  </MagneticButton>
+                )}
+                <Link
+                  to="/gallery/$slug/register"
+                  params={{ slug }}
+                  className="inline-flex items-center gap-2 rounded-2xl border border-white/35 bg-white/15 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/25 sm:px-5 sm:py-3 sm:text-sm"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  Get Photo Alerts
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </section>
@@ -1447,6 +1600,26 @@ function ClientGalleryPage() {
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                disabled={refreshingPhotos}
+                onClick={handleCheckNewPhotos}
+                title="Check Google Drive for newly uploaded photos"
+                className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#3f5246]/18 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef] disabled:opacity-60 sm:px-3"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    refreshingPhotos ? "animate-spin" : ""
+                  }`}
+                />
+                <span className="hidden lg:inline">
+                  {refreshingPhotos ? "Checking..." : "Check New Photos"}
+                </span>
+                <span className="lg:hidden">
+                  {refreshingPhotos ? "Checking" : "Refresh"}
+                </span>
+              </button>
+
               {visiblePhotos.length > 0 && (
                 <button
                   type="button"
@@ -1532,6 +1705,60 @@ function ClientGalleryPage() {
         id="gallery-grid"
         className="mx-auto max-w-7xl px-3 py-8 sm:px-8 sm:py-12"
       >
+        {hasAnyGuestMatchContext && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#3f5246]/20 bg-[#eef2ef] px-4 py-3 text-xs text-[#2c3530] sm:px-5">
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#3f5246] text-white">
+                <UserCheck className="h-4 w-4" />
+              </span>
+              <div>
+                <div className="font-display text-sm font-semibold text-[#2c3530]">
+                  {guestMatch
+                    ? `Welcome, ${guestMatch.full_name}`
+                    : "Your Personal Face Match"}
+                </div>
+                <p className="text-[11px] text-[#506459]">
+                  {activeGuestFilterIds !== null
+                    ? `Showing ${visiblePhotos.length} matched photo${visiblePhotos.length === 1 ? "" : "s"} featuring you.`
+                    : `Viewing all gallery photos (${guestMatch?.matched_photo_ids.length ?? selfieMatchedIds?.length ?? 0} matched with you).`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={refreshingPhotos}
+                onClick={handleCheckNewPhotos}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3f5246]/25 bg-white px-3 py-1.5 text-[11px] font-semibold text-[#3f5246] transition-colors hover:bg-[#faf8f5] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${refreshingPhotos ? "animate-spin" : ""}`}
+                />
+                {refreshingPhotos ? "Checking..." : "Check New Photos"}
+              </button>
+
+              {activeGuestFilterIds !== null ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAllOverridingGuest(true)}
+                  className="cursor-pointer rounded-full bg-[#3f5246] px-3.5 py-1.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+                >
+                  View All Photos
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowAllOverridingGuest(false)}
+                  className="cursor-pointer rounded-full bg-[#3f5246] px-3.5 py-1.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+                >
+                  Show Only My Photos
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {visiblePhotos.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-[#3f5246]/25 bg-white px-6 py-20 text-center">
             <ImageIcon className="mx-auto h-10 w-10 text-[#5f7367]/60" />
@@ -2240,6 +2467,73 @@ function ClientGalleryPage() {
                 </div>
               </div>
             )}
+        </div>
+      )}
+
+      {/* Find My Photos (Local Selfie Scan Modal) */}
+      {isSelfieModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Find My Photos"
+          onClick={() => !selfieSearching && setIsSelfieModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-[#3f5246]/15 bg-[#faf8f5] p-6 text-center text-[#2c3530] shadow-2xl"
+          >
+            <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-[#eef2ef] text-[#3f5246]">
+              <ScanFace className="h-6 w-6" />
+            </div>
+            <h2 className="mt-4 font-display text-xl font-semibold">
+              Find Your Photos
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#506459]">
+              Take or upload a clear selfie. Face matching runs 100% locally on
+              your device—your selfie is never uploaded or stored.
+            </p>
+
+            <input
+              ref={selfieInputRef}
+              type="file"
+              accept="image/*"
+              capture="user"
+              disabled={selfieSearching}
+              onChange={(e) =>
+                handleQuickSelfieSearch(e.target.files?.[0] ?? null)
+              }
+              className="hidden"
+            />
+
+            {selfieSearchError && (
+              <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {selfieSearchError}
+              </p>
+            )}
+
+            <div className="mt-5 flex flex-col gap-2.5">
+              <button
+                type="button"
+                disabled={selfieSearching}
+                onClick={() => selfieInputRef.current?.click()}
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#3f5246] px-5 py-3 text-sm font-semibold text-white shadow-md disabled:opacity-60"
+              >
+                <Camera className="h-4 w-4" />
+                {selfieSearching
+                  ? "Scanning Selfie & Matching..."
+                  : "Take or Upload Selfie"}
+              </button>
+              <button
+                type="button"
+                disabled={selfieSearching}
+                onClick={() => setIsSelfieModalOpen(false)}
+                className="w-full cursor-pointer rounded-2xl border border-[#3f5246]/15 bg-white px-5 py-2.5 text-xs font-semibold text-[#5f7367]"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
