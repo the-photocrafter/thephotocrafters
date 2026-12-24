@@ -14,6 +14,7 @@ import {
   type GalleryBrand,
   type GallerySettingsFields,
   type GallerySortOrder,
+  type NormalizedFaceBox,
   type PublicGalleryResponse,
   type SelectedGalleryFile,
 } from "./galleryHelpers";
@@ -551,6 +552,7 @@ export const saveAdminFaceIndexAndMatch = createServerFn({ method: "POST" })
       galleryId: string;
       engine: GalleryAiEngine;
       newPhotoEmbeddings: Record<string, number[][]>;
+      newPhotoBoxes?: Record<string, NormalizedFaceBox[]>;
     } => {
       const raw = (input ?? {}) as Record<string, unknown>;
       const rawMap =
@@ -565,11 +567,29 @@ export const saveAdminFaceIndexAndMatch = createServerFn({ method: "POST" })
             .map((vec) => vec.map((n) => Number(n)));
         }
       }
+      const rawBoxes =
+        raw.newPhotoBoxes && typeof raw.newPhotoBoxes === "object"
+          ? (raw.newPhotoBoxes as Record<string, unknown>)
+          : {};
+      const cleanBoxes: Record<string, NormalizedFaceBox[]> = {};
+      for (const [k, v] of Object.entries(rawBoxes)) {
+        if (Array.isArray(v)) {
+          cleanBoxes[k] = v
+            .filter((b): b is Record<string, unknown> => Boolean(b && typeof b === "object"))
+            .map((b) => ({
+              left: Number(b.left ?? 0),
+              top: Number(b.top ?? 0),
+              width: Number(b.width ?? 0),
+              height: Number(b.height ?? 0),
+            }));
+        }
+      }
       return {
         password: String(raw.password ?? ""),
         galleryId: String(raw.galleryId ?? "").trim(),
         engine: normalizeAiEngine(raw.engine),
         newPhotoEmbeddings: cleanMap,
+        newPhotoBoxes: cleanBoxes,
       };
     },
   )

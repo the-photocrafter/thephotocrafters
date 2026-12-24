@@ -1,6 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import {
+  clusterDetectedPeople,
   extractDriveFolderId,
+  FACE_MATCH_THRESHOLD,
   findMatchingPhotoIds,
   normalizeAiEngine,
   normalizeFocalPoint,
@@ -21,6 +23,7 @@ import {
   type GallerySortOrder,
   type GuestRegistrationRecord,
   type LockedSelectionSnapshot,
+  type NormalizedFaceBox,
   type PublicGalleryMeta,
   type PublicGalleryResponse,
   type PublicGuestMatchInfo,
@@ -632,35 +635,57 @@ export async function getPublicGalleryServer(data: {
     const shouldFetchLockedSelection =
       Boolean(row.selection_locked) && Boolean(rawFolderId);
     const cleanGuestId = data.guestId?.trim() || "";
+    const aiEngine = normalizeAiEngine(row.ai_engine);
+    const faceIndexPath =
+      aiEngine !== "off" ? row.face_index_path?.trim() || null : null;
 
-    const [allResult, editedResult, selectionRowsRes, guestRowRes] =
-      await Promise.all([
-        rawFolderId
-          ? syncDriveGalleryFolder(rawFolderId)
-          : Promise.resolve(emptyFolder),
-        editedFolderId
-          ? syncDriveGalleryFolder(editedFolderId)
-          : Promise.resolve(emptyFolder),
-        shouldFetchLockedSelection
-          ? supabase
-              .from("gallery_selections")
-              .select("*")
-              .eq("gallery_id", row.id)
-              .order("created_at", { ascending: false })
-          : Promise.resolve({ data: null, error: null }),
-        cleanGuestId
-          ? supabase
-              .from("guest_registrations")
-              .select("id, full_name, matched_photo_ids")
-              .eq("id", cleanGuestId)
-              .eq("gallery_id", row.id)
-              .maybeSingle<{
-                id: string;
-                full_name: string;
-                matched_photo_ids: string[] | null;
-              }>()
-          : Promise.resolve({ data: null, error: null }),
-      ]);
+    const [
+      allResult,
+      editedResult,
+      selectionRowsRes,
+      guestRowRes,
+      faceIndexData,
+    ] = await Promise.all([
+      rawFolderId
+        ? syncDriveGalleryFolder(rawFolderId)
+        : Promise.resolve(emptyFolder),
+      editedFolderId
+        ? syncDriveGalleryFolder(editedFolderId)
+        : Promise.resolve(emptyFolder),
+      shouldFetchLockedSelection
+        ? supabase
+            .from("gallery_selections")
+            .select("*")
+            .eq("gallery_id", row.id)
+            .order("created_at", { ascending: false })
+        : Promise.resolve({ data: null, error: null }),
+      cleanGuestId
+        ? supabase
+            .from("guest_registrations")
+            .select("id, full_name, matched_photo_ids")
+            .eq("id", cleanGuestId)
+            .eq("gallery_id", row.id)
+            .maybeSingle<{
+              id: string;
+              full_name: string;
+              matched_photo_ids: string[] | null;
+            }>()
+        : Promise.resolve({ data: null, error: null }),
+      faceIndexPath
+        ? loadFaceIndexFromStorage(supabase, faceIndexPath)
+        : Promise.resolve(null),
+    ]);
+
+    const isEditedOnly = Boolean(editedFolderId && !rawFolderId);
+    const visiblePhotoPool = isEditedOnly
+      ? editedResult.photos
+      : [...editedResult.photos, ...allResult.photos];
+    const validPhotoIds = new Set(visiblePhotoPool.map((p) => p.id));
+    const detectedPeople = clusterDetectedPeople(
+      faceIndexData,
+      validPhotoIds,
+      FACE_MATCH_THRESHOLD,
+    );
 
     const combinedForCover = [...editedResult.photos, ...allResult.photos];
     const chosenHero = customCoverId
@@ -708,6 +733,7 @@ export async function getPublicGalleryServer(data: {
       editedPhotos: editedResult.photos,
       lockedSelection,
       guestMatch,
+      detectedPeople,
     };
   } catch (err) {
     const fallbackOg = customCoverId
@@ -1589,6 +1615,7 @@ export async function saveAdminFaceIndexAndMatchServer(data: {
   galleryId: string;
   engine: GalleryAiEngine;
   newPhotoEmbeddings: Record<string, number[][]>;
+  newPhotoBoxes?: Record<string, NormalizedFaceBox[]>;
 }): Promise<{
   faceIndexPath: string;
   faceIndexedAt: string;
@@ -1604,9 +1631,14 @@ export async function saveAdminFaceIndexAndMatchServer(data: {
 
   const storagePath = `${galleryId}.json`;
   const existing = await loadFaceIndexFromStorage(supabase, storagePath);
+  const reusePrevious = existing && existing.engine === data.engine;
   const mergedPhotos: Record<string, number[][]> = {
-    ...(existing?.photos ?? {}),
+    ...(reusePrevious ? existing.photos : {}),
     ...data.newPhotoEmbeddings,
+  };
+  const mergedBoxes: Record<string, NormalizedFaceBox[]> = {
+    ...(reusePrevious ? (existing.boxes ?? {}) : {}),
+    ...(data.newPhotoBoxes ?? {}),
   };
 
   const nowIso = new Date().toISOString();
@@ -1616,6 +1648,7 @@ export async function saveAdminFaceIndexAndMatchServer(data: {
     engine: data.engine,
     updatedAt: nowIso,
     photos: mergedPhotos,
+    boxes: mergedBoxes,
   };
 
   const jsonBlob = new Blob([JSON.stringify(indexPayload)], {

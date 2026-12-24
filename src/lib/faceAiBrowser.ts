@@ -1,4 +1,4 @@
-import { roundEmbedding } from "./galleryHelpers";
+import { roundEmbedding, type NormalizedFaceBox } from "./galleryHelpers";
 
 type FaceApiModule = typeof import("@vladmandic/face-api");
 
@@ -134,17 +134,18 @@ export async function extractSelfieEmbedding(
 }
 
 /**
- * Extracts 128-number face embeddings for every face found in a gallery photo blob.
+ * Extracts 128-number face embeddings AND normalized bounding boxes for every face in a gallery photo.
  */
-export async function extractPhotoEmbeddingsFromBlob(
-  blob: Blob,
-): Promise<number[][]> {
+export async function extractPhotoFacesFromBlob(blob: Blob): Promise<{
+  embeddings: number[][];
+  boxes: NormalizedFaceBox[];
+}> {
   const faceapi = await loadFaceModels("gallery");
   const img = await blobToHtmlImage(blob);
   const canvas = drawResizedCanvas(img, 1024);
 
   const detectorOpts = new faceapi.SsdMobilenetv1Options({
-    minConfidence: 0.45,
+    minConfidence: 0.48,
     maxResults: 30,
   });
 
@@ -154,10 +155,28 @@ export async function extractPhotoEmbeddingsFromBlob(
     .withFaceDescriptors();
 
   if (!detections || detections.length === 0) {
-    return [];
+    return { embeddings: [], boxes: [] };
   }
 
-  return detections.map((d) => roundEmbedding(d.descriptor));
+  return {
+    embeddings: detections.map((d) => roundEmbedding(d.descriptor)),
+    boxes: detections.map((d) => ({
+      left: Math.max(0, Math.min(1, d.detection.box.x / canvas.width)),
+      top: Math.max(0, Math.min(1, d.detection.box.y / canvas.height)),
+      width: Math.max(0, Math.min(1, d.detection.box.width / canvas.width)),
+      height: Math.max(0, Math.min(1, d.detection.box.height / canvas.height)),
+    })),
+  };
+}
+
+/**
+ * Extracts 128-number face embeddings for every face found in a gallery photo blob.
+ */
+export async function extractPhotoEmbeddingsFromBlob(
+  blob: Blob,
+): Promise<number[][]> {
+  const { embeddings } = await extractPhotoFacesFromBlob(blob);
+  return embeddings;
 }
 
 export interface NormalizedBoundingBox {
@@ -167,20 +186,19 @@ export interface NormalizedBoundingBox {
   Height: number;
 }
 
-/**
- * Used alongside AWS Rekognition high-accuracy face bounding boxes:
- * crops each Rekognition-detected face from the thumbnail with generous margin
- * and computes its 128-d face descriptor locally so registered guests match accurately.
- */
-export async function extractDescriptorsFromBoundingBoxes(
+export async function extractPhotoFacesFromBoundingBoxes(
   blob: Blob,
   boxes: NormalizedBoundingBox[],
-): Promise<number[][]> {
-  if (!boxes || boxes.length === 0) return [];
+): Promise<{
+  embeddings: number[][];
+  boxes: NormalizedFaceBox[];
+}> {
+  if (!boxes || boxes.length === 0) return { embeddings: [], boxes: [] };
   const faceapi = await loadFaceModels("gallery");
   const img = await blobToHtmlImage(blob);
   const fullCanvas = drawResizedCanvas(img, 1200);
   const descriptors: number[][] = [];
+  const normBoxes: NormalizedFaceBox[] = [];
 
   for (const box of boxes) {
     const padX = box.Width * 0.35;
@@ -226,8 +244,27 @@ export async function extractDescriptorsFromBoundingBoxes(
 
     if (det?.descriptor) {
       descriptors.push(roundEmbedding(det.descriptor));
+      normBoxes.push({
+        left: Math.max(0, Math.min(1, box.Left)),
+        top: Math.max(0, Math.min(1, box.Top)),
+        width: Math.max(0, Math.min(1, box.Width)),
+        height: Math.max(0, Math.min(1, box.Height)),
+      });
     }
   }
 
-  return descriptors;
+  return { embeddings: descriptors, boxes: normBoxes };
+}
+
+/**
+ * Used alongside AWS Rekognition high-accuracy face bounding boxes:
+ * crops each Rekognition-detected face from the thumbnail with generous margin
+ * and computes its 128-d face descriptor locally so registered guests match accurately.
+ */
+export async function extractDescriptorsFromBoundingBoxes(
+  blob: Blob,
+  boxes: NormalizedBoundingBox[],
+): Promise<number[][]> {
+  const { embeddings } = await extractPhotoFacesFromBoundingBoxes(blob, boxes);
+  return embeddings;
 }

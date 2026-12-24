@@ -33,6 +33,8 @@ import {
   type DownloadQuality,
   type DriveGalleryPhoto,
   type GallerySortOrder,
+  type NormalizedFaceBox,
+  type PublicDetectedPerson,
   type PublicGalleryResponse,
 } from "@/lib/galleryHelpers";
 import {
@@ -227,6 +229,72 @@ function DriveImage({
   );
 }
 
+function FaceCropAvatar({
+  person,
+  alt,
+}: {
+  person: PublicDetectedPerson;
+  alt: string;
+}) {
+  const [src, setSrc] = useState(person.avatarUrl);
+  const [cropStyle, setCropStyle] = useState<React.CSSProperties | null>(null);
+
+  useEffect(() => {
+    setSrc(person.avatarUrl);
+    setCropStyle(null);
+  }, [person.avatarUrl]);
+
+  const handleLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const box: NormalizedFaceBox | null = person.avatarBox;
+    if (!box) return;
+    const nw = e.currentTarget.naturalWidth;
+    const nh = e.currentTarget.naturalHeight;
+    if (!nw || !nh) return;
+
+    const minDim = Math.min(nw, nh);
+    const faceSide = Math.max(box.width * nw, box.height * nh);
+    const cropSidePx = Math.max(
+      minDim * 0.16,
+      Math.min(minDim, faceSide * 2.1),
+    );
+    const widthPct = (nw / cropSidePx) * 100;
+    const heightPct = (nh / cropSidePx) * 100;
+    const cx = box.left + box.width / 2;
+    const cy = box.top + box.height / 2;
+    const leftPct = Math.max(100 - widthPct, Math.min(0, 50 - cx * widthPct));
+    const topPct = Math.max(100 - heightPct, Math.min(0, 50 - cy * heightPct));
+
+    setCropStyle({
+      position: "absolute",
+      maxWidth: "none",
+      width: `${widthPct}%`,
+      height: `${heightPct}%`,
+      left: `${leftPct}%`,
+      top: `${topPct}%`,
+    });
+  };
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onLoad={handleLoad}
+      onError={() => {
+        if (src !== person.fallbackAvatarUrl) {
+          setSrc(person.fallbackAvatarUrl);
+        }
+      }}
+      style={cropStyle ?? undefined}
+      className={
+        cropStyle ? "pointer-events-none select-none" : "h-full w-full object-cover object-top"
+      }
+    />
+  );
+}
+
 function buildWebDownloadUrl(photo: DriveGalleryPhoto): string {
   if (photo.gridUrl.includes("=s")) {
     return photo.gridUrl.replace(/=s\d+.*$/, "=s2048");
@@ -375,6 +443,7 @@ export function ClientGalleryView({
   const [selfieMatchedIds, setSelfieMatchedIds] = useState<string[] | null>(
     null,
   );
+  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const selfieInputRef = useRef<HTMLInputElement | null>(null);
 
   const [pinInput, setPinInput] = useState("");
@@ -437,6 +506,7 @@ export function ClientGalleryView({
     setLightboxIndex(null);
     setIsSlideshowPlaying(false);
     setShowAllOverridingGuest(false);
+    setSelectedPersonId(null);
     if ("meta" in initialData && initialData.meta) {
       setSortOrder(normalizeSortOrder(initialData.meta.sort_order));
     }
@@ -740,6 +810,10 @@ export function ClientGalleryView({
     galleryState.status === "ok" ? galleryState.editedPhotos : [];
   const guestMatch =
     galleryState.status === "ok" ? (galleryState.guestMatch ?? null) : null;
+  const detectedPeople =
+    galleryState.status === "ok" ? (galleryState.detectedPeople ?? []) : [];
+  const activePerson =
+    detectedPeople.find((p) => p.id === selectedPersonId) ?? null;
   const activeGuestFilterIds: string[] | null =
     guestMatch && !showAllOverridingGuest
       ? guestMatch.matched_photo_ids
@@ -781,6 +855,10 @@ export function ClientGalleryView({
       const idSet = new Set(activeGuestFilterIds);
       return base.filter((p) => idSet.has(p.id));
     }
+    if (activePerson) {
+      const personSet = new Set(activePerson.photoIds);
+      return base.filter((p) => personSet.has(p.id));
+    }
     return base;
   }, [
     isEditedOnlyMode,
@@ -791,6 +869,7 @@ export function ClientGalleryView({
     editedPhotos,
     favoriteIds,
     activeGuestFilterIds,
+    activePerson,
   ]);
 
   const visiblePhotos = useMemo(
@@ -1438,44 +1517,6 @@ export function ClientGalleryView({
             >
               Explore Gallery ↓
             </MagneticAnchor>
-            {visiblePhotos.length > 0 && (
-              <MagneticButton
-                type="button"
-                onClick={() => {
-                  setLightboxIndex(0);
-                  setIsSlideshowPlaying(true);
-                }}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/35 bg-white/15 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/25 sm:px-5 sm:py-3 sm:text-sm"
-              >
-                <Play className="h-3.5 w-3.5 fill-white" />
-                Play Slideshow
-              </MagneticButton>
-            )}
-            {meta.ai_engine !== "off" && !guestMatch && (
-              <>
-                {meta.face_index_path && (
-                  <MagneticButton
-                    type="button"
-                    onClick={() => {
-                      setSelfieSearchError(null);
-                      setIsSelfieModalOpen(true);
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/35 bg-[#3f5246]/90 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-[#3f5246] sm:px-5 sm:py-3 sm:text-sm"
-                  >
-                    <ScanFace className="h-3.5 w-3.5" />
-                    Find My Photos
-                  </MagneticButton>
-                )}
-                <Link
-                  to="/gallery/$slug/register"
-                  params={{ slug }}
-                  className="inline-flex items-center gap-2 rounded-2xl border border-white/35 bg-white/15 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/25 sm:px-5 sm:py-3 sm:text-sm"
-                >
-                  <Camera className="h-3.5 w-3.5" />
-                  Get Photo Alerts
-                </Link>
-              </>
-            )}
           </div>
         </div>
       </section>
@@ -1550,19 +1591,19 @@ export function ClientGalleryView({
                   setActiveCategoryId(id);
                 }
               }}
-              className="no-scrollbar flex w-full min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap md:flex-1 sm:gap-2"
+              className="no-scrollbar flex w-full min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 md:flex-1 md:pb-0 sm:gap-2"
             />
           )}
 
-          {/* Right: Locked Badge, Sort, Slideshow, Deadline Pill & Selection Trigger */}
+          {/* Right: Locked Badge, Sort, Alerts, Refresh, Slideshow & Selection Trigger */}
           <div
-            className={`flex items-center justify-between gap-2 md:w-auto md:shrink-0 md:flex-wrap md:justify-end ${
+            className={`flex w-full flex-wrap items-center justify-between gap-2 md:w-auto md:shrink-0 md:justify-end ${
               isEditedOnlyMode
-                ? "w-auto"
-                : "w-full border-t border-[#3f5246]/8 pt-2 md:border-t-0 md:pt-0"
+                ? "w-auto justify-end"
+                : "border-t border-[#3f5246]/8 pt-2 md:border-t-0 md:pt-0"
             }`}
           >
-            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
               {showSelectionUi && meta.selection_locked && (
                 <span className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 sm:px-3">
                   <Lock className="h-3 w-3 shrink-0" />
@@ -1597,9 +1638,21 @@ export function ClientGalleryView({
                   <option value="oldest">Oldest First</option>
                 </select>
               </div>
+
+              {meta.ai_engine !== "off" && !guestMatch && (
+                <Link
+                  to="/gallery/$slug/register"
+                  params={{ slug }}
+                  title="Get Photo Alerts"
+                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#3f5246]/18 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#3f5246] transition-colors hover:bg-[#eef2ef] sm:px-3"
+                >
+                  <Camera className="h-3.5 w-3.5 shrink-0" />
+                  <span>Alerts</span>
+                </Link>
+              )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 disabled={refreshingPhotos}
@@ -1705,6 +1758,72 @@ export function ClientGalleryView({
         id="gallery-grid"
         className="mx-auto max-w-7xl px-3 py-8 sm:px-8 sm:py-12"
       >
+        {/* People / Detected Faces Horizontal Strip */}
+        {detectedPeople.length > 0 && !hasAnyGuestMatchContext && (
+          <div className="mb-6 rounded-2xl border border-[#3f5246]/12 bg-white px-4 py-3.5 shadow-xs sm:px-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#506459]">
+                  People in this Gallery
+                </span>
+                <span className="rounded-full bg-[#eef2ef] px-2 py-0.5 text-[10px] font-semibold text-[#3f5246]">
+                  {detectedPeople.length}
+                </span>
+              </div>
+              {activePerson && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedPersonId(null)}
+                  className="cursor-pointer rounded-full bg-[#3f5246] px-3 py-1 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+                >
+                  Clear Filter · All Photos
+                </button>
+              )}
+            </div>
+
+            <div className="no-scrollbar mt-3 flex items-center gap-3 overflow-x-auto pb-1">
+              {detectedPeople.map((person, index) => {
+                const isSelected = selectedPersonId === person.id;
+                return (
+                  <button
+                    key={person.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedPersonId((curr) =>
+                        curr === person.id ? null : person.id,
+                      )
+                    }
+                    title={`Filter photos with Person ${index + 1} (${person.photoIds.length} photos)`}
+                    className="group flex shrink-0 cursor-pointer flex-col items-center gap-1.5"
+                  >
+                    <div
+                      className={`relative h-14 w-14 overflow-hidden rounded-full bg-[#eef2ef] transition-all sm:h-16 sm:w-16 ${
+                        isSelected
+                          ? "ring-2 ring-[#3f5246] ring-offset-2"
+                          : "border border-[#3f5246]/20 group-hover:border-[#3f5246]"
+                      }`}
+                    >
+                      <FaceCropAvatar
+                        person={person}
+                        alt={`Person ${index + 1}`}
+                      />
+                    </div>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                        isSelected
+                          ? "bg-[#3f5246] text-white"
+                          : "bg-[#eef2ef] text-[#506459] group-hover:text-[#2c3530]"
+                      }`}
+                    >
+                      {person.photoIds.length}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {hasAnyGuestMatchContext && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#3f5246]/20 bg-[#eef2ef] px-4 py-3 text-xs text-[#2c3530] sm:px-5">
             <div className="flex items-center gap-2.5">
@@ -2088,7 +2207,11 @@ export function ClientGalleryView({
       {/* Studio Footer */}
       <footer
         className={`border-t px-6 pt-10 text-center text-xs ${
-          showSelectionUi && favoritePhotos.length > 0 ? "pb-32" : "pb-14"
+          showSelectionUi && favoritePhotos.length > 0
+            ? "pb-32"
+            : meta.ai_engine !== "off" && meta.face_index_path && !guestMatch
+              ? "pb-24"
+              : "pb-14"
         } ${
           isCocoon
             ? "border-[#3f5246]/10 bg-[#faf8f5] text-[#5f7367]"
@@ -2112,6 +2235,29 @@ export function ClientGalleryView({
           </p>
         </div>
       </footer>
+
+      {/* Floating Find My Face Pill (Bottom-Right Corner) */}
+      {meta.ai_engine !== "off" && meta.face_index_path && !guestMatch && (
+        <div
+          className={`fixed right-4 z-30 transition-all ${
+            showSelectionUi && favoritePhotos.length > 0
+              ? "bottom-20 sm:bottom-4"
+              : "bottom-4"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setSelfieSearchError(null);
+              setIsSelfieModalOpen(true);
+            }}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-[#3f5246] px-4 py-3 text-xs font-semibold text-white shadow-2xl shadow-[#3f5246]/35 transition-transform hover:scale-[1.03]"
+          >
+            <ScanFace className="h-4 w-4 shrink-0" />
+            <span>Find My Face</span>
+          </button>
+        </div>
+      )}
 
       {/* Floating Bottom Selection Bar */}
       {showSelectionUi && favoritePhotos.length > 0 && (

@@ -104,6 +104,22 @@ export interface PublicGuestMatchInfo {
   matched_photo_ids: string[];
 }
 
+export interface NormalizedFaceBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface PublicDetectedPerson {
+  id: string;
+  photoIds: string[];
+  avatarPhotoId: string;
+  avatarUrl: string;
+  fallbackAvatarUrl: string;
+  avatarBox: NormalizedFaceBox | null;
+}
+
 export interface LockedSelectionSnapshot {
   selectedIds: string[];
   coverPhotoIds: string[];
@@ -125,6 +141,7 @@ export type PublicGalleryResponse =
       editedPhotos: DriveGalleryPhoto[];
       lockedSelection?: LockedSelectionSnapshot | null;
       guestMatch?: PublicGuestMatchInfo | null;
+      detectedPeople?: PublicDetectedPerson[];
     };
 
 export interface FaceIndexFileData {
@@ -134,6 +151,8 @@ export interface FaceIndexFileData {
   updatedAt: string;
   /** Map of Google Drive photoId -> array of 128-dim face descriptors */
   photos: Record<string, number[][]>;
+  /** Optional parallel map of normalized [0..1] face bounding boxes per photoId */
+  boxes?: Record<string, NormalizedFaceBox[]>;
 }
 
 export interface GuestRegistrationRecord {
@@ -260,10 +279,12 @@ export function euclideanDistance(a: number[], b: number[]): number {
   return Math.sqrt(sum);
 }
 
+export const FACE_MATCH_THRESHOLD = 0.48;
+
 export function findMatchingPhotoIds(
   guestEmbedding: number[],
   photoEmbeddings: Record<string, number[][]>,
-  threshold = 0.56,
+  threshold = FACE_MATCH_THRESHOLD,
 ): string[] {
   if (!Array.isArray(guestEmbedding) || guestEmbedding.length === 0) {
     return [];
@@ -283,6 +304,83 @@ export function findMatchingPhotoIds(
   }
   matches.sort((a, b) => a.dist - b.dist);
   return matches.map((m) => m.id);
+}
+
+export function clusterDetectedPeople(
+  indexData: FaceIndexFileData | null,
+  validPhotoIds: Set<string>,
+  threshold = FACE_MATCH_THRESHOLD,
+  maxPeople = 24,
+): PublicDetectedPerson[] {
+  if (!indexData || !indexData.photos) return [];
+
+  interface Cluster {
+    representative: number[];
+    photoSet: Set<string>;
+    avatarPhotoId: string;
+    avatarBox: NormalizedFaceBox | null;
+    avatarArea: number;
+  }
+
+  const clusters: Cluster[] = [];
+
+  for (const [photoId, descriptors] of Object.entries(indexData.photos)) {
+    if (!validPhotoIds.has(photoId) || !Array.isArray(descriptors)) continue;
+    const photoBoxes = indexData.boxes?.[photoId];
+
+    for (let i = 0; i < descriptors.length; i++) {
+      const desc = descriptors[i];
+      if (!Array.isArray(desc) || desc.length < 64) continue;
+      const box = photoBoxes?.[i] ?? null;
+      const boxArea = box ? box.width * box.height : 0;
+
+      // Ignore tiny background specks when box dimensions are known
+      if (box && box.width < 0.025 && box.height < 0.025) continue;
+
+      let bestCluster: Cluster | null = null;
+      let bestDist = Infinity;
+      for (const c of clusters) {
+        const d = euclideanDistance(desc, c.representative);
+        if (d <= threshold && d < bestDist) {
+          bestDist = d;
+          bestCluster = c;
+        }
+      }
+
+      if (bestCluster) {
+        bestCluster.photoSet.add(photoId);
+        if (boxArea > bestCluster.avatarArea) {
+          bestCluster.avatarPhotoId = photoId;
+          bestCluster.avatarBox = box;
+          bestCluster.avatarArea = boxArea;
+        }
+      } else {
+        clusters.push({
+          representative: desc,
+          photoSet: new Set([photoId]),
+          avatarPhotoId: photoId,
+          avatarBox: box,
+          avatarArea: boxArea,
+        });
+      }
+    }
+  }
+
+  clusters.sort((a, b) => {
+    if (b.photoSet.size !== a.photoSet.size) {
+      return b.photoSet.size - a.photoSet.size;
+    }
+    return b.avatarArea - a.avatarArea;
+  });
+
+  return clusters.slice(0, maxPeople).map((c, idx) => ({
+    id: `person-${idx + 1}`,
+    photoIds: Array.from(c.photoSet),
+    avatarPhotoId: c.avatarPhotoId,
+    avatarUrl: `https://lh3.googleusercontent.com/d/${c.avatarPhotoId}=s400`,
+    fallbackAvatarUrl: `https://drive.google.com/thumbnail?id=${c.avatarPhotoId}&sz=w400`,
+    avatarBox: c.avatarBox,
+  }));
 }
 
 export const DEFAULT_COVER_FOCAL_POINT = "50% 50%";

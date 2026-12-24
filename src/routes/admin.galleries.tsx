@@ -52,11 +52,12 @@ import {
   type GalleryBrand,
   type GallerySettingsFields,
   type GallerySortOrder,
+  type NormalizedFaceBox,
   type SelectedGalleryFile,
 } from "@/lib/galleryHelpers";
 import {
-  extractDescriptorsFromBoundingBoxes,
-  extractPhotoEmbeddingsFromBlob,
+  extractPhotoFacesFromBlob,
+  extractPhotoFacesFromBoundingBoxes,
 } from "@/lib/faceAiBrowser";
 import { downloadGuestRegisterQrPng } from "@/lib/qrCodeHelper";
 import {
@@ -348,6 +349,10 @@ function AdminGalleriesPage() {
     string | null
   >(null);
   const [deletingGuestId, setDeletingGuestId] = useState<string | null>(null);
+  const [aiInlineWarnings, setAiInlineWarnings] = useState<
+    Record<string, string>
+  >({});
+  const isIndexingRef = useRef(false);
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -732,6 +737,19 @@ function AdminGalleriesPage() {
   ) => {
     setSavingSettingsId(galleryId);
     setListError(null);
+    if (patch.ai_engine !== undefined) {
+      setIndexingProgress((curr) =>
+        curr?.galleryId === galleryId ? null : curr,
+      );
+      if (patch.ai_engine !== "pro") {
+        setAiInlineWarnings((prev) => {
+          if (!prev[galleryId]) return prev;
+          const next = { ...prev };
+          delete next[galleryId];
+          return next;
+        });
+      }
+    }
     try {
       const updated = await updateAdminGallerySettings({
         data: { password: adminPassword, id: galleryId, patch },
@@ -801,9 +819,16 @@ function AdminGalleriesPage() {
       showToast("Set AI Engine to Free AI or Pro AI first.");
       return;
     }
-    if (indexingProgress) return;
+    if (isIndexingRef.current) return;
 
+    isIndexingRef.current = true;
     setListError(null);
+    setAiInlineWarnings((prev) => {
+      if (!prev[item.id]) return prev;
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
     setIndexingProgress({
       galleryId: item.id,
       done: 0,
@@ -825,16 +850,20 @@ function AdminGalleriesPage() {
         }),
       ]);
 
+      const sameEngineIndex =
+        existingIndex && existingIndex.engine === item.ai_engine
+          ? existingIndex
+          : null;
       const unindexedPhotos = photosRes.photos.filter(
-        (p) => !existingIndex?.photos?.[p.id],
+        (p) => !sameEngineIndex?.photos?.[p.id],
       );
 
       if (unindexedPhotos.length === 0 && options?.silentIfNoNew) {
-        setIndexingProgress(null);
         return;
       }
 
       const newPhotoEmbeddings: Record<string, number[][]> = {};
+      const newPhotoBoxes: Record<string, NormalizedFaceBox[]> = {};
 
       if (unindexedPhotos.length > 0) {
         if (item.ai_engine === "pro") {
@@ -852,6 +881,14 @@ function AdminGalleriesPage() {
             },
           });
 
+          if (
+            rekRes.newlyIndexedCount === 0 &&
+            rekRes.errors.length > 0 &&
+            rekRes.errors.some((e) => /AWS|credentials|secret|key/i.test(e))
+          ) {
+            throw new Error(rekRes.errors[0]);
+          }
+
           let processed = 0;
           for (const photo of unindexedPhotos) {
             const boxes = rekRes.faceBoxesByPhoto[photo.id] ?? [];
@@ -861,13 +898,19 @@ function AdminGalleriesPage() {
                   data: { password: adminPassword, fileId: photo.id },
                 });
                 const blob = await thumbRes.blob();
-                newPhotoEmbeddings[photo.id] =
-                  await extractDescriptorsFromBoundingBoxes(blob, boxes);
+                const faceData = await extractPhotoFacesFromBoundingBoxes(
+                  blob,
+                  boxes,
+                );
+                newPhotoEmbeddings[photo.id] = faceData.embeddings;
+                newPhotoBoxes[photo.id] = faceData.boxes;
               } catch {
                 newPhotoEmbeddings[photo.id] = [];
+                newPhotoBoxes[photo.id] = [];
               }
             } else {
               newPhotoEmbeddings[photo.id] = [];
+              newPhotoBoxes[photo.id] = [];
             }
             processed += 1;
             setIndexingProgress({
@@ -891,10 +934,12 @@ function AdminGalleriesPage() {
                 data: { password: adminPassword, fileId: photo.id },
               });
               const blob = await thumbRes.blob();
-              newPhotoEmbeddings[photo.id] =
-                await extractPhotoEmbeddingsFromBlob(blob);
+              const faceData = await extractPhotoFacesFromBlob(blob);
+              newPhotoEmbeddings[photo.id] = faceData.embeddings;
+              newPhotoBoxes[photo.id] = faceData.boxes;
             } catch {
               newPhotoEmbeddings[photo.id] = [];
+              newPhotoBoxes[photo.id] = [];
             }
             processed += 1;
           }
@@ -914,6 +959,7 @@ function AdminGalleriesPage() {
           galleryId: item.id,
           engine: item.ai_engine,
           newPhotoEmbeddings,
+          newPhotoBoxes,
         },
       });
 
@@ -937,10 +983,23 @@ function AdminGalleriesPage() {
         `Indexed ${unindexedPhotos.length} new photos (${saved.totalIndexedPhotos} total) · Matched ${saved.guests.length} guests.`,
       );
     } catch (err) {
-      setListError(
-        err instanceof Error ? err.message : "Failed to index faces.",
-      );
+      const rawMsg =
+        err instanceof Error ? err.message : "Failed to index faces.";
+      const isMissingAwsKeys =
+        item.ai_engine === "pro" &&
+        /AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|MissingCredentials|UnrecognizedClientException|InvalidClientTokenId|AccessDenied|Edge Function/i.test(
+          rawMsg,
+        );
+      if (isMissingAwsKeys) {
+        const friendly =
+          "Pro AI requires AWS keys in Supabase Secrets. Switch to Free AI (Browser) to index now.";
+        setAiInlineWarnings((prev) => ({ ...prev, [item.id]: friendly }));
+        showToast(friendly);
+      } else {
+        setListError(rawMsg);
+      }
     } finally {
+      isIndexingRef.current = false;
       setIndexingProgress(null);
     }
   };
@@ -954,7 +1013,7 @@ function AdminGalleriesPage() {
     if (liveGalleries.length === 0) return;
 
     const timer = setInterval(() => {
-      if (indexingProgress) return;
+      if (isIndexingRef.current) return;
       const target = liveGalleries[0];
       if (target) {
         void handleIndexFacesAndMatch(target, { silentIfNoNew: true });
@@ -962,7 +1021,7 @@ function AdminGalleriesPage() {
     }, 45000);
 
     return () => clearInterval(timer);
-  }, [isAuthenticated, adminPassword, galleries, indexingProgress]);
+  }, [isAuthenticated, adminPassword, galleries]);
 
   const handleNotifyAllGuests = async (item: AdminGallerySummary) => {
     setNotifyingGalleryId(item.id);
@@ -995,6 +1054,13 @@ function AdminGalleriesPage() {
   const handleDeleteFaceIndex = async (item: AdminGallerySummary) => {
     setDeletingIndexGalleryId(item.id);
     setListError(null);
+    setIndexingProgress((curr) => (curr?.galleryId === item.id ? null : curr));
+    setAiInlineWarnings((prev) => {
+      if (!prev[item.id]) return prev;
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
     try {
       const res = await deleteAdminFaceIndex({
         data: { password: adminPassword, galleryId: item.id },
@@ -2148,9 +2214,9 @@ function AdminGalleriesPage() {
                               <>
                                 <button
                                   type="button"
-                                  disabled={Boolean(indexingProgress)}
+                                  disabled={isIndexingThis}
                                   onClick={() => handleIndexFacesAndMatch(item)}
-                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#3f5246] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-55"
+                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#3f5246] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-55"
                                 >
                                   <ScanFace
                                     className={`h-3.5 w-3.5 ${
@@ -2375,6 +2441,23 @@ function AdminGalleriesPage() {
                             )}
                           </div>
                         </div>
+
+                        {aiInlineWarnings[item.id] && (
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+                            <span>{aiInlineWarnings[item.id]}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleQuickSettingsUpdate(item.id, {
+                                  ai_engine: "free",
+                                })
+                              }
+                              className="cursor-pointer rounded-lg bg-[#3f5246] px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90"
+                            >
+                              Switch to Free AI (Browser)
+                            </button>
+                          </div>
+                        )}
 
                         {/* Inline Quick Gallery Controls */}
                         {isControlsOpen && (

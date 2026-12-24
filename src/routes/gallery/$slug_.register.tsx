@@ -234,7 +234,7 @@ function GuestRegisterPage() {
                     {registeredResult.matchedCount === 1 ? "" : "s"} with you!
                   </p>
                   <Link
-                    to="/gallery/$slug"
+                    to="/g/$slug"
                     params={{ slug: info.slug }}
                     search={{ guest: registeredResult.guestId }}
                     className="mt-3 inline-flex w-full items-center justify-center rounded-xl bg-[#3f5246] px-4 py-2.5 text-xs font-semibold text-white shadow-sm"
@@ -245,12 +245,12 @@ function GuestRegisterPage() {
               )}
 
               <Link
-                to="/gallery/$slug"
+                to="/g/$slug"
                 params={{ slug: info.slug }}
                 search={{ mode: "view" }}
                 className="mt-5 inline-flex items-center justify-center text-xs font-semibold text-[#3f5246] underline underline-offset-4"
               >
-                Browse Full Event Gallery
+                View Full Gallery →
               </Link>
             </div>
           ) : (
