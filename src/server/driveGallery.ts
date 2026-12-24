@@ -1408,9 +1408,11 @@ export async function registerGalleryGuestServer(data: {
     }
   }
 
-  const { data: inserted, error: insertErr } = await supabase
+  const guestId = crypto.randomUUID();
+  const { error: insertErr } = await supabase
     .from("guest_registrations")
     .insert({
+      id: guestId,
       gallery_id: gallery.id,
       full_name: fullName,
       email,
@@ -1419,16 +1421,14 @@ export async function registerGalleryGuestServer(data: {
       notify_whatsapp: Boolean(data.notifyWhatsapp && whatsappNumber),
       face_embedding: data.faceEmbedding,
       matched_photo_ids: matchedPhotoIds,
-    })
-    .select("id")
-    .single<{ id: string }>();
+    });
 
-  if (insertErr || !inserted) {
-    throw new Error(insertErr?.message || "Failed to save guest registration.");
+  if (insertErr) {
+    throw new Error(insertErr.message || "Failed to save guest registration.");
   }
 
   return {
-    guestId: inserted.id,
+    guestId,
     matchedCount: matchedPhotoIds.length,
   };
 }
